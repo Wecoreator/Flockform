@@ -1,0 +1,17 @@
+.git
+.venv
+.idea
+.codebuddy
+.env*
+**/.env*
+data
+runs
+experiments
+yolo-test
+tests
+**/__pycache__
+**/*.pyc
+*.pth
+web/node_modules
+web/dist
+.pytest_cache

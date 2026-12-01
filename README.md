@@ -107,11 +107,11 @@ See [docs/INGESTION.md](docs/INGESTION.md) for the API and a usage example, and
 ```bash
 cd web
 npm run export      # database -> web/public/data (needs DATABASE_URL and flockform installed)
-npm run deploy      # builds the site and pushes web/dist to the gh-pages branch
+git add web/public/data && git commit -m "Update site data" && git push origin master
 ```
 
-In the GitHub repository, set **Settings, Pages, Source** to **Deploy from a branch** and pick
-the `gh-pages` branch, `/ (root)`. Build variables (`FLOCKFORM_BASE`, `FLOCKFORM_DEMO`) and
+In the GitHub repository, set **Settings, Pages, Source** to **GitHub Actions**. The workflow
+builds and deploys changes pushed to `master`. Build variables (`FLOCKFORM_BASE`, `FLOCKFORM_DEMO`) and
 the full update loop are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Project layout

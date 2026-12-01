@@ -11,8 +11,7 @@ flowchart LR
     D --> B["npm run build<br/>(Vite)"]
     P[Pyodide runtime + wheels] --> B
     B --> DIST[web/dist/]
-    DIST -- "npm run deploy" --> GH[gh-pages branch]
-    GH --> PAGES[GitHub Pages site]
+    DIST -- "GitHub Actions" --> PAGES[GitHub Pages site]
 ```
 
 ## 1. Export the data
@@ -60,8 +59,8 @@ web/public/data/
 ```
 
 The export deletes old shards and old `code-*.zip` files in the output directory before it
-writes new ones. `web/public/data/` is git-ignored; the data are published through the
-`gh-pages` branch, not committed to `master`.
+writes new ones. Commit `web/public/data/` to `master` so the deployment workflow can build
+the site with the current public data.
 
 Check the printed summary (photo, tag and shard counts and file sizes). A site typically
 downloads well under 1 MB of mask data per generated mark, plus the engine described below.
@@ -103,32 +102,20 @@ FLOCKFORM_BASE=/my-fork/ npm run build          # a fork named my-fork
 $env:FLOCKFORM_BASE = "/"; npm run build
 ```
 
-Remember that `npm run deploy` also builds, so set the variable for it as well.
+For GitHub Actions, configure a different base path in the deployment workflow if needed.
 
 ## 3. Deploy to GitHub Pages
 
-```bash
-cd web
-npm run deploy
-```
-
-This runs `npm run build` and then `gh-pages -d dist --dotfiles --nojekyll`, which commits
-the contents of `web/dist/` to the `gh-pages` branch of your `origin` remote and pushes it.
-You need push rights to the repository and a git credential helper that works
-non-interactively, or a logged-in session.
+Push changes to `master`. The Pages workflow builds the site from the committed data and
+publishes its build artifact. It can also be started manually from the Actions tab.
 
 One-time repository setting:
 
 1. Open the repository on GitHub, **Settings, Pages**.
-2. Under **Build and deployment**, set **Source** to **Deploy from a branch**.
-3. Choose branch **`gh-pages`** and folder **`/ (root)`**, and save.
+2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 
 The site is then served at `https://<user>.github.io/<repository>/` after a minute or so.
-The `--nojekyll` flag and `web/public/.nojekyll` make sure GitHub does not run Jekyll over the
-files.
-
-To publish a demo-data site (for example to test the pipeline), run
-`FLOCKFORM_DEMO=1 npm run deploy`. Do not do this on the real site by accident.
+The workflow publishes the generated files directly without Jekyll.
 
 ## 4. The data-update loop
 
@@ -137,7 +124,7 @@ When you have ingested more photos or changed settings:
 1. Ingest ([INGESTION.md](INGESTION.md)).
 2. Export: `cd web && npm run export`.
 3. Look at the export summary and, if you like, `npm run preview` to check a few places.
-4. Deploy: `npm run deploy`.
+4. Commit the updated `web/public/data/` files and push to `master` to deploy.
 
 Because the code bundle's file name contains a digest, browsers pick up new Python code
 without stale caches. Visitors who share links (`?lat=...&lon=...&n=...`) get a different

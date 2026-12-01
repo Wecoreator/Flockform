@@ -11,8 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node scripts/check-selection.mjs",
-    "export": "cd .. && python -m flockform.web.export_static --out web/public/data",
-    "deploy": "npm run build && gh-pages -d dist --dotfiles --nojekyll"
+    "export": "cd .. && python -m flockform.web.export_static --out web/public/data"
   },
   "dependencies": {
     "maplibre-gl": "^6.20.0",

@@ -9,7 +9,6 @@ data/images/
 web/node_modules/
 web/dist/
 .env
-.env.docker
 /yolo-test/
 /runs/
 /weights/

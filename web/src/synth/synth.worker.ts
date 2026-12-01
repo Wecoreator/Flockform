@@ -59,8 +59,8 @@ async function boot(base: string, codeUrl: string) {
   py.runPython(`
 import sys, json
 sys.path.insert(0, '/work')
-from flockform.browser_recipe import select_rows, build_recipe
-from flockform.browser_synthesis import render_png
+from flockform.synthesis.recipe import select_rows, build_recipe
+from flockform.synthesis.browser import render_png
 
 def _select(candidates_json, count, settings_json):
     return json.dumps(select_rows(json.loads(candidates_json), count, json.loads(settings_json)))

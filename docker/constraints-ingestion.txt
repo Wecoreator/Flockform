@@ -1,4 +1,4 @@
-# Matched inference versions; model revisions remain pinned in src/config.yaml.
+# Matched inference versions; model revisions remain pinned in flockform/config.yaml.
 torch==2.14.1
 torchvision==0.29.1
 transformers==5.15.1

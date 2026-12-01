@@ -4,7 +4,7 @@ from dataclasses import asdict
 from hashlib import sha256
 import json
 
-from src.database import NearbyMask, location_weights
+from flockform.database import NearbyMask, location_weights
 
 # Bump whenever graph construction, synthesis or rendering semantics change.
 # v2: synthesis runs in the visitor's browser, so the server runtime is no longer part of the key.

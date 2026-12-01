@@ -1,6 +1,6 @@
 # Uses your EXISTING PostgreSQL/PostGIS database; does not deploy ingestion or expose it.
 x-web: &web
-  image: avggraffiti-web:local
+  image: flockform-web:local
   build:
     context: .
     dockerfile: Dockerfile.web
@@ -26,4 +26,4 @@ services:
   migrate:
     <<: *web
     profiles: [tools]
-    command: ["python", "-m", "src.web.migrate"]
+    command: ["python", "-m", "flockform.web.migrate"]

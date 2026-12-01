@@ -10,7 +10,7 @@ In PyCharm's terminal at the repository root:
 
 ```powershell
 python -m pip install -r requirements-web.txt
-python -m src.web.migrate
+python -m flockform.web.migrate
 ```
 
 The migration only creates the web cache/rate-limit tables; it does not run
@@ -24,9 +24,9 @@ root as working directory:
 
 | Name | Module | Parameters | When to run |
 | --- | --- | --- | --- |
-| API | `uvicorn` | `src.web.api:create_app --factory --host 127.0.0.1 --port 8000 --reload` | While using the website |
-| Ingestion — waiting | `src.ingestion_worker` | `--config src/config.yaml --stdin-images` | Optional: process individual paths entered into its console |
-| Ingestion — batch | `src.ingestion_worker` | `--config src/config.yaml` | Only when you explicitly want to scan the image folder |
+| API | `uvicorn` | `flockform.web.api:create_app --factory --host 127.0.0.1 --port 8000 --reload` | While using the website |
+| Ingestion — waiting | `flockform.ingestion_worker` | `--config flockform/config.yaml --stdin-images` | Optional: process individual paths entered into its console |
+| Ingestion — batch | `flockform.ingestion_worker` | `--config flockform/config.yaml` | Only when you explicitly want to scan the image folder |
 
 **There is no web synthesis worker: the browser builds marks (Pyodide).** You do not need to run it every time
 you start the website. The website uses already-ingested usable, geotagged tags.
@@ -80,7 +80,7 @@ worker from a different MapLibre version.
 - React/CSS: save; Vite updates the browser on port 5173.
 - API Python: save; Uvicorn reloads.
 - Synthesis Python: runs in the browser from a bundle built at API startup, so restart the API and reload the page. Bump `SYNTHESIS_VERSION` in
-  `src/web/cache.py` when changing result-affecting behavior to bypass old results.
+  `flockform/web/cache.py` when changing result-affecting behavior to bypass old results.
 - Ingestion Python: rerun your chosen ingestion configuration. If extraction
   semantics change, update `EXTRACTION_ALGORITHM_VERSION` deliberately so stored
   extraction caches do not hide the change.

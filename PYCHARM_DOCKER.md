@@ -103,8 +103,8 @@ read original photo bytes, filenames, source paths, or extraction summaries.
 
 ## 4. Ingest your photos — CPU option
 
-Keep `src/config.yaml` open in PyCharm. Its default paths already match the mounts:
-`../data/images` and `../runs`, relative to `/app/src/config.yaml` inside Docker.
+Keep `flockform/config.yaml` open in PyCharm. Its default paths already match the mounts:
+`../data/images` and `../runs`, relative to `/app/flockform/config.yaml` inside Docker.
 Keep `debug: false` for normal ingestion.
 
 After adding photos to the configured image folder:
@@ -223,7 +223,7 @@ If Docker support is available in your PyCharm installation:
 5. If your UI lacks that option, use the terminal commands above; they are the
    authoritative workflow and do not require a local Python run configuration.
 
-Do not launch `src/main.py` through a local `.venv` to run this stack. PyCharm is
+Do not launch `flockform/main.py` through a local `.venv` to run this stack. PyCharm is
 the editor, terminal, and container manager; Docker runs the applications.
 For Python debugging, a Docker Compose interpreter may require IDE helper mounts
 and development-only overrides because these runtime filesystems are read-only.
@@ -260,7 +260,7 @@ docker compose --env-file .env.docker up -d --build
 ```
 
 Rebuild ingestion after its code/dependencies change, choosing CPU or GPU as above.
-Configuration is mounted read-only from `src/config.yaml`; restart the affected
+Configuration is mounted read-only from `flockform/config.yaml`; restart the affected
 services after editing it. Bump `SYNTHESIS_VERSION` for result-affecting synthesis
 changes so old cached outputs are not reused as new ones.
 

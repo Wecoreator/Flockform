@@ -2,9 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as maplibregl from 'maplibre-gl';
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import type { FeatureCollection } from 'geojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
+import { assess, candidates, coverageCells, insufficientMessage, loadConfig, loadIndex, type Config, type Loaded } from './data';
 import { DeviceNote, Mosaic, ProgressPanel, type RunState } from './Synthesis';
 import { useCapability, speedFactor } from './synth/capability';
 import { cancelSynthesis, engineRunning, isEngineWarm, runSynthesis } from './synth/engine';
@@ -14,31 +14,12 @@ import { STAGES, planStages, type StageId } from './synth/stages';
 // shared-module imports instead of relying on a sibling file next to our app JS.
 maplibregl.setWorkerUrl(mapWorkerUrl);
 
-type Config = { sample_count: number; max_radius_km: number; map_style_url: string; cache_days: number | null; synthesis_code_url: string };
+const GITHUB_URL = 'https://github.com/Wecoreator/Flockform';
 type Summary = { tag_count: number; photo_count: number; location_count: number; max_distance_km: number };
-type Snapshot = { sources: { normalized: string; skeleton: string; color_rgb: number[] }[] };
-type Job = {
-  id?: string; status: 'needs_compute' | 'succeeded'; summary: Summary; image_url?: string; cache_hit?: boolean;
-  key?: string; result_token?: string; snapshot?: Snapshot;
-  center?: Pin; distance_km?: number; // only on the nearest-cached fallback
-};
 type Pin = { latitude: number; longitude: number };
-type Coverage = FeatureCollection & { grid?: { cell_size_projected_m: number; aggregated: boolean } };
+type Result = { url: string; summary: Summary; shareUrl: string };
 
-async function api<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(url, { ...options, headers: { 'Content-Type': 'application/json', ...options.headers } });
-  const body = await response.json();
-  if (!response.ok) {
-    const detail = body.detail;
-    if (typeof detail === 'object' && detail?.available_count !== undefined) {
-      throw new Error(`Only ${detail.available_count} usable tags are available within ${detail.max_radius_km} km. Choose fewer samples or another location.`);
-    }
-    throw new Error(typeof detail === 'string' ? detail : 'The request could not be completed. Please try again.');
-  }
-  return body;
-}
-
-function MapView({ config, pin, onPin }: { config: Config; pin: Pin | null; onPin: (pin: Pin) => void }) {
+function MapView({ config, data, pin, onPin }: { config: Config; data: Loaded; pin: Pin | null; onPin: (pin: Pin) => void }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const marker = useRef<maplibregl.Marker | null>(null);
@@ -60,26 +41,18 @@ function MapView({ config, pin, onPin }: { config: Config; pin: Pin | null; onPi
     map.current = instance;
     instance.addControl(new maplibregl.NavigationControl(), 'top-right');
     instance.on('click', (event) => onPin({ latitude: event.lngLat.lat, longitude: event.lngLat.lng }));
-    let active: AbortController | null = null;
     let timer: ReturnType<typeof setTimeout>;
     let live = true;
-    const coverage = async () => {
-      active?.abort();
-      active = new AbortController();
+    const coverage = () => {
       const bounds = instance.getBounds();
-      const params = new URLSearchParams({
-        west: String(Math.max(-180, bounds.getWest())), east: String(Math.min(180, bounds.getEast())),
-        south: String(Math.max(-90, bounds.getSouth())), north: String(Math.min(90, bounds.getNorth())),
-        zoom: String(Math.round(instance.getZoom())),
-      });
       try {
-        const data = await api<Coverage>(`/api/coverage?${params}`, { signal: active.signal });
-        if (!live) return;
-        (instance.getSource('coverage') as maplibregl.GeoJSONSource).setData(data);
-        setOverview(data.grid?.aggregated ?? false);
+        const cells = coverageCells(data, Math.max(-180, bounds.getWest()), Math.max(-90, bounds.getSouth()),
+          Math.min(180, bounds.getEast()), Math.min(90, bounds.getNorth()));
+        (instance.getSource('coverage') as maplibregl.GeoJSONSource).setData(cells);
+        setOverview(cells.grid.aggregated);
         setError('');
-      } catch (err) {
-        if ((err as Error).name !== 'AbortError' && live) setError('Coverage is temporarily unavailable. You can still choose a location.');
+      } catch {
+        if (live) setError('Coverage could not be computed. You can still choose a location.');
       }
     };
     instance.on('load', () => {
@@ -92,12 +65,12 @@ function MapView({ config, pin, onPin }: { config: Config; pin: Pin | null; onPi
       instance.addLayer({ id: 'coverage-outline', type: 'line', source: 'coverage', paint: {
         'line-color': '#1d4ed8', 'line-opacity': 0.35, 'line-width': 0.6,
       } }, belowLabels);
-      void coverage();
-      instance.on('moveend', () => { clearTimeout(timer); timer = setTimeout(() => void coverage(), 250); });
+      coverage();
+      instance.on('moveend', () => { clearTimeout(timer); timer = setTimeout(coverage, 250); });
     });
     instance.on('error', () => { if (live) setError('Some map tiles could not load. Coordinate entry remains available.'); });
-    return () => { live = false; clearTimeout(timer); active?.abort(); marker.current?.remove(); marker.current = null; instance.remove(); map.current = null; };
-  }, [config.map_style_url, onPin]);
+    return () => { live = false; clearTimeout(timer); marker.current?.remove(); marker.current = null; instance.remove(); map.current = null; };
+  }, [config.map_style_url, data, onPin]);
 
   useEffect(() => {
     if (!map.current || !pin) return;
@@ -116,14 +89,19 @@ function MapView({ config, pin, onPin }: { config: Config; pin: Pin | null; onPi
   </section>;
 }
 
+function shareUrlFor(pin: Pin, count: number) {
+  const params = new URLSearchParams({ lat: pin.latitude.toFixed(6), lon: pin.longitude.toFixed(6), n: String(count) });
+  return `${window.location.origin}${window.location.pathname}?${params}`;
+}
+
 function App() {
   const [config, setConfig] = useState<Config | null>(null);
+  const [data, setData] = useState<Loaded | null>(null);
   const [pin, setPin] = useState<Pin | null>(null);
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
   const [count, setCount] = useState(50);
-  const [job, setJob] = useState<Job | null>(null);
-  const [localImage, setLocalImage] = useState<string | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
   const [run, setRun] = useState<RunState | null>(null);
   const [tiles, setTiles] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -132,39 +110,49 @@ function App() {
   const [reload, setReload] = useState(0);
   const [engineWarm, setEngineWarm] = useState(isEngineWarm);
   const sequence = useRef(0);
+  const imageUrl = useRef<string | null>(null);
   const { capability, retest } = useCapability();
 
   useEffect(() => {
-    const controller = new AbortController();
-    api<Config>('/api/config', { signal: controller.signal }).then((value) => { setConfig(value); setCount(value.sample_count); setError(''); })
-      .catch((err: Error) => { if (err.name !== 'AbortError') setError('Could not connect to the service. Please retry.'); });
-    return () => controller.abort();
+    let live = true;
+    Promise.all([loadConfig(), loadIndex()]).then(([cfg, loaded]) => {
+      if (!live) return;
+      setConfig(cfg); setData(loaded); setCount((current) => (reload === 0 ? cfg.sample_count : current)); setError('');
+    }).catch(() => { if (live) setError('Could not load the map data. Please retry.'); });
+    return () => { live = false; };
   }, [reload]);
+
+  const clearImage = useCallback(() => {
+    if (imageUrl.current) URL.revokeObjectURL(imageUrl.current);
+    imageUrl.current = null;
+  }, []);
 
   const reset = useCallback(() => {
     sequence.current++;
     cancelSynthesis();
-    setJob(null); setLocalImage(null); setRun(null); setTiles([]); setBusy(false); setError(''); setNotice('');
-  }, []);
+    clearImage();
+    setResult(null); setRun(null); setTiles([]); setBusy(false); setError(''); setNotice('');
+  }, [clearImage]);
 
   const pick = useCallback((value: Pin) => {
     reset();
     setPin(value); setLatitude(value.latitude.toFixed(6)); setLongitude(value.longitude.toFixed(6));
-    window.history.replaceState(null, '', '/');
+    window.history.replaceState(null, '', window.location.pathname);
   }, [reset]);
 
-  // Share links point at a finished result in the shared cache.
+  // Share links (?lat=&lon=&n=) set the pin and sample count; the visitor then presses generate.
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('generation');
-    if (!id || !/^[a-f0-9-]{36}$/i.test(id)) return;
-    const token = ++sequence.current;
-    setBusy(true);
-    api<Job>(`/api/generations/${encodeURIComponent(id)}`)
-      .then((result) => { if (sequence.current === token) setJob(result); })
-      .catch((err: Error) => { if (sequence.current === token) setError(err.message); })
-      .finally(() => { if (sequence.current === token) setBusy(false); });
-    return () => { sequence.current++; };
-  }, []);
+    if (!config) return;
+    const params = new URLSearchParams(window.location.search);
+    const lat = Number(params.get('lat')), lon = Number(params.get('lon')), n = Number(params.get('n'));
+    if (!params.has('lat') || !params.has('lon') || !Number.isFinite(lat) || !Number.isFinite(lon)
+        || lat < -90 || lat > 90 || lon < -180 || lon > 180) return;
+    setPin({ latitude: lat, longitude: lon }); setLatitude(lat.toFixed(6)); setLongitude(lon.toFixed(6));
+    if (Number.isInteger(n) && n >= 3 && n <= 100) setCount(n);
+    setNotice('Link loaded. Press the button to build this mark.');
+  }, [config]);
+
+  useEffect(() => clearImage, [clearImage]);
 
   function advance(token: number, next: Partial<RunState> & { stage: StageId }) {
     if (sequence.current !== token) return;
@@ -175,71 +163,35 @@ function App() {
   }
 
   async function generate() {
-    if (!pin) return;
+    if (!pin || !config || !data) return;
     const token = ++sequence.current;
     cancelSynthesis();
-    setBusy(true); setError(''); setJob(null); setLocalImage(null); setNotice(''); setTiles([]);
-    const canBuild = capability.state === 'capable';
+    clearImage();
+    setBusy(true); setError(''); setResult(null); setNotice(''); setTiles([]);
+    const found = candidates(data, pin.latitude, pin.longitude, count, config.max_radius_km);
+    const info = assess(found, count);
+    if (info.available < count) {
+      setBusy(false);
+      setError(insufficientMessage(info.available, config.max_radius_km));
+      return;
+    }
     const plan = planStages({ coldEngine: !isEngineWarm(), engineRunning: engineRunning() });
-    if (canBuild) setRun({ plan, stage: 'locate', fraction: 0, startedAt: Date.now(), computeStartedAt: null });
+    setRun({ plan, stage: 'locate', fraction: 0, startedAt: Date.now(), computeStartedAt: null });
     try {
-      const result = await api<Job>('/api/generations', {
-        method: 'POST', body: JSON.stringify({ ...pin, sample_count: count, include_snapshot: canBuild }),
-      });
-      if (sequence.current !== token) return;
-      if (result.status === 'succeeded') {
-        setRun(null); setJob(result); setBusy(false);
-        window.history.replaceState(null, '', `?generation=${result.id}`);
-        setNotice('Loaded from the shared cache.');
-        return;
-      }
-      if (!result.snapshot || !result.key || !result.result_token || !config) {
-        setRun(null);
-        if (capability.state !== 'limited') {
-          setBusy(false);
-          setError('This spot hasn’t been generated yet. Wait for the device check to finish, then try again.');
-          return;
-        }
-        // This device can't build new marks: show the closest result that already exists and move the pin there.
-        const params = new URLSearchParams({ latitude: String(pin.latitude), longitude: String(pin.longitude) });
-        const nearest = await api<Job>(`/api/cached/nearest?${params}`).catch(() => null);
-        if (sequence.current !== token) return;
-        setBusy(false);
-        if (!nearest?.center) {
-          setError('Nothing has been generated yet, and this device can’t build new marks. Try again from a more powerful device.');
-          return;
-        }
-        setPin(nearest.center);
-        setLatitude(nearest.center.latitude.toFixed(6)); setLongitude(nearest.center.longitude.toFixed(6));
-        setJob(nearest);
-        window.history.replaceState(null, '', `?generation=${nearest.id}`);
-        const km = nearest.distance_km ?? 0;
-        setNotice(`Nobody has generated this spot yet, and this device can’t build new marks. Showing the closest cached result${km >= 0.05 ? `, ${km.toFixed(1)} km away` : ''}. Your pin moved there.`);
-        return;
-      }
-      setTiles(result.snapshot.sources.map((source) => `data:image/png;base64,${source.normalized}`));
-      const png = await runSynthesis(result.snapshot, config.synthesis_code_url, ({ stage, fraction }) => {
-        const id = (stage === 'done' ? 'finish' : stage) as StageId;
-        if (id in STAGES) advance(token, { stage: id, fraction });
-      });
+      const { png, summary } = await runSynthesis(
+        { config, shardZoom: data.index.shard_zoom, candidates: found, count },
+        ({ stage, fraction }) => {
+          const id = (stage === 'done' ? 'finish' : stage) as StageId;
+          if (id in STAGES) advance(token, { stage: id, fraction });
+        },
+        (sources) => { if (sequence.current === token) setTiles(sources); });
       if (sequence.current !== token) return;
       setEngineWarm(true);
-      const url = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
-      setLocalImage(url);
-      setJob({ status: 'succeeded', summary: result.summary });
-      advance(token, { stage: 'save' });
-      try {
-        const saved = await api<Job>(`/api/results/${result.key}`, {
-          method: 'PUT', body: new Blob([png], { type: 'image/png' }), headers: { 'Content-Type': 'image/png', 'X-Result-Token': result.result_token },
-        });
-        if (sequence.current !== token) return;
-        setJob(saved);
-        window.history.replaceState(null, '', `?generation=${saved.id}`);
-        setNotice('Built on your device and added to the shared cache.');
-      } catch {
-        if (sequence.current === token) setNotice('Built on your device. It could not be added to the shared cache, so there is no share link.');
-      }
-      if (sequence.current === token) { setRun(null); setBusy(false); }
+      imageUrl.current = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
+      const shareUrl = shareUrlFor(pin, count);
+      setResult({ url: imageUrl.current, summary, shareUrl });
+      window.history.replaceState(null, '', shareUrl);
+      setRun(null); setBusy(false);
     } catch (err) {
       if (sequence.current === token) { setRun(null); setBusy(false); setError((err as Error).message); }
     }
@@ -247,7 +199,7 @@ function App() {
 
   function cancel() {
     reset();
-    setNotice('Canceled. Nothing was saved.');
+    setNotice('Canceled.');
   }
 
   function enterCoordinates(event: React.FormEvent) {
@@ -261,19 +213,18 @@ function App() {
   }
 
   async function share() {
-    if (!job?.id) return;
-    try { await navigator.clipboard.writeText(`${window.location.origin}/?generation=${job.id}`); setNotice('Share link copied.'); }
-    catch { setNotice(`Share this URL: ${window.location.origin}/?generation=${job.id}`); }
+    if (!result) return;
+    try { await navigator.clipboard.writeText(result.shareUrl); setNotice('Share link copied.'); }
+    catch { setNotice(`Share this URL: ${result.shareUrl}`); }
   }
 
-  const imageSrc = localImage ?? job?.image_url;
-  const limited = capability.state === 'limited';
-  const buttonLabel = busy ? (run ? 'Building your mark…' : 'Working…') : limited ? 'Show closest cached result' : 'Generate average graffiti';
+  const buttonLabel = busy ? (run ? 'Building your mark…' : 'Working…') : 'Generate average graffiti';
 
   return <div className="app">
-    <header><a className="brand" href="/">avg<span>graffiti</span><sup> / atlas</sup></a></header>
+    <header><a className="brand" href={import.meta.env.BASE_URL}>flock<span>form</span></a></header>
     <main>
-      {config ? <MapView config={config} pin={pin} onPin={pick} /> : <div className="map-placeholder">Connecting to the atlas… <button onClick={() => setReload((n) => n + 1)}>Retry connection</button></div>}
+      {config && data ? <MapView config={config} data={data} pin={pin} onPin={pick} />
+        : <div className="map-placeholder">{error || 'Loading the atlas…'} {error && <button onClick={() => setReload((n) => n + 1)}>Retry</button>}</div>}
       <aside>
         <div className="eyebrow">LOCAL EXPRESSION / SYNTHESIZED</div>
         <h1>What does a<br />place look like?</h1>
@@ -283,22 +234,25 @@ function App() {
           <label>Longitude<input type="text" inputMode="decimal" autoComplete="off" value={longitude} onChange={(e) => setLongitude(e.target.value)} placeholder="13.405000" required /></label>
           <button className="secondary coordinate-button" type="submit">Place pin</button>
         </form>
-        <label className="sample-label">Graffiti samples <input type="number" min="3" max="100" step="1" value={count} disabled={busy} onChange={(e) => { setCount(Number(e.target.value)); setJob(null); setLocalImage(null); }} /></label>
+        <label className="sample-label">Graffiti samples <input type="number" min="3" max="100" step="1" value={count} disabled={busy} onChange={(e) => { setCount(Number(e.target.value)); clearImage(); setResult(null); }} /></label>
         <p className="small">Up to {config?.max_radius_km ?? '…'} km from your pin. Colored cells show observed samples—not guaranteed availability.</p>
-        <button className="primary" disabled={!pin || !config || busy || !Number.isInteger(count) || count < 3 || count > 100} onClick={() => void generate()}>{buttonLabel}<span aria-hidden="true">↗</span></button>
+        <button className="primary" disabled={!pin || !config || !data || busy || !Number.isInteger(count) || count < 3 || count > 100} onClick={() => void generate()}>{buttonLabel}<span aria-hidden="true">↗</span></button>
         <DeviceNote capability={capability} engineWarm={engineWarm} onRetest={retest} />
-        <div aria-live="polite" aria-atomic="true">{error && <p className="error" role="alert">{error}</p>}{notice && <p className="notice">{notice}</p>}</div>
+        <div aria-live="polite" aria-atomic="true">{error && config && <p className="error" role="alert">{error}</p>}{notice && <p className="notice">{notice}</p>}</div>
         <div className={`result ${busy ? 'loading' : ''}`} aria-busy={busy}>
-          {imageSrc && job?.status === 'succeeded' ? <img className="final" src={imageSrc} alt="Location-weighted synthesized graffiti" />
+          {result ? <img className="final" src={result.url} alt="Location-weighted synthesized graffiti" />
             : run && tiles.length ? <Mosaic tiles={tiles} run={run} />
             : <div className="empty-result"><span aria-hidden="true">∿</span><p>{busy ? 'Looking for nearby tags' : 'Your collective mark appears here'}</p></div>}
         </div>
         {run && <ProgressPanel run={run} speed={speedFactor(capability)} onCancel={cancel} />}
-        {job?.status === 'succeeded' && imageSrc && <>
-          <div className="stats"><div><strong>{job.summary.tag_count}</strong><span>tags</span></div><div><strong>{job.summary.photo_count}</strong><span>photos</span></div><div><strong>{job.summary.max_distance_km.toFixed(2)}</strong><span>km reach</span></div></div>
-          <div className="result-actions"><a className="secondary" href={imageSrc} download="average-graffiti.png">Download PNG</a><button className="secondary" disabled={!job.id} onClick={() => void share()}>Copy share link</button></div>
+        {result && <>
+          <div className="stats"><div><strong>{result.summary.tag_count}</strong><span>tags</span></div><div><strong>{result.summary.photo_count}</strong><span>photos</span></div><div><strong>{result.summary.max_distance_km.toFixed(2)}</strong><span>km reach</span></div></div>
+          <div className="result-actions"><a className="secondary" href={result.url} download="flockform.png">Download PNG</a><button className="secondary" onClick={() => void share()}>Copy share link</button></div>
         </>}
-        <details><summary>How this works</summary><p>Nearby, usable graffiti shapes contribute to a distance-weighted graph synthesis. This is a creative composite, not a literal pixel average or a census of local graffiti. Original photographs are never served by this app.</p><p>When a mark hasn’t been built yet, your browser builds it: the server sends the small outlines of the nearby tags (about 0.5 MB), your device combines them, and the finished image is added to the shared cache so the next visitor gets it instantly. Nothing else leaves your device.</p><p>{config?.cache_days == null && config ? 'Results and share links do not expire.' : `Results and share links expire after ${config?.cache_days ?? 7} days.`} The public map provider receives map requests; your pin is sent to our API.</p></details>
+        <details><summary>How this works</summary><p>Nearby, usable graffiti shapes contribute to a distance-weighted graph synthesis. This is a creative composite, not a literal pixel average or a census of local graffiti. Original photographs are never served by this site.</p><p>Everything runs in your browser: the site is static, so your device downloads the small outlines of the nearby tags (typically under 1 MB), combines them, and draws the result. Your pin never leaves your device. Only the public map provider receives map requests.</p></details>
+        <footer className="site-footer">
+          <p>Mask data: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, contains imagery © Mapillary contributors and own photos · Code: MIT · <a href={GITHUB_URL}>Source on GitHub</a></p>
+        </footer>
       </aside>
     </main>
   </div>;

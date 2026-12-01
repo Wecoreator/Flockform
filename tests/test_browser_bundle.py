@@ -8,10 +8,10 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from flockform.browser_recipe import snapshot_from_sources
-from flockform.browser_synthesis import render_png
 from flockform.config import AverageTagWeightedGraphConfig
-from flockform.web.bundle import SYNTHESIS_MODULES, build_code_bundle
+from flockform.synthesis.browser import render_png
+from flockform.synthesis.recipe import snapshot_from_sources
+from flockform.web.bundle import SYNTHESIS_MODULES, SYNTHESIS_PACKAGES, build_code_bundle
 
 
 def test_code_bundle_is_deterministic_and_complete():
@@ -19,7 +19,11 @@ def test_code_bundle_is_deterministic_and_complete():
     assert (data, digest) == build_code_bundle()
     names = set(zipfile.ZipFile(BytesIO(data)).namelist())
     assert "flockform/__init__.py" in names
-    assert {f"flockform/{m}.py" for m in SYNTHESIS_MODULES} <= names
+    expected = {"flockform/__init__.py"}
+    expected |= {f"flockform/{package}/__init__.py" for package in SYNTHESIS_PACKAGES}
+    expected |= {"flockform/" + module.replace(".", "/") + ".py" for module in SYNTHESIS_MODULES}
+    assert names == expected
+    assert not any(part in name for name in names for part in ("storage", "ingestion", "config", "web"))
 
 
 def test_browser_render_png_produces_512_png():
@@ -35,3 +39,37 @@ def test_browser_render_png_produces_512_png():
     png = render_png(payload, lambda stage, fraction=0.0: stages.append(stage))
     assert Image.open(BytesIO(png)).size == (512, 512)
     assert "graphs" in stages
+
+
+def test_code_bundle_runs_standalone_without_database_gpu_or_config_code(tmp_path):
+    """Unpack the zip like Pyodide does and import/render with every non-bundle module blocked."""
+    import subprocess
+    import sys
+    data, _ = build_code_bundle()
+    zipfile.ZipFile(BytesIO(data)).extractall(tmp_path / "bundle")
+    code = r'''
+import importlib.abc, sys, base64
+sys.path.insert(0, sys.argv[1])
+BLOCKED = ("torch", "psycopg", "yaml", "dotenv", "transformers", "tqdm")
+class Block(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        root = fullname.split(".")[0]
+        if root in BLOCKED:
+            raise AssertionError("not available in the browser: " + fullname)
+        if root == "flockform" and fullname.split(".")[1:2] not in ([], ["synthesis"], ["masks"]):
+            raise AssertionError("not part of the bundle: " + fullname)
+sys.meta_path.insert(0, Block())
+import cv2, numpy as np
+from flockform.synthesis.recipe import snapshot_from_sources
+from flockform.synthesis.browser import render_png
+image = np.zeros((512, 512), np.uint8)
+cv2.line(image, (60, 100), (420, 400), 255, 8)
+b64 = base64.b64encode(cv2.imencode(".png", image)[1].tobytes()).decode()
+sources = [{"normalized": b64, "skeleton": b64, "color_rgb": None} for _ in range(3)]
+settings = dict(distance_scale_km=1.0, distance_weight_floor=.15, seam_gap_px=24, min_detached_length_px=90.,
+                max_components=8, detached_clearance_px=6, stroke_width="auto")
+assert render_png(snapshot_from_sources(settings, [1., 1., 1.], sources)).startswith(b"\x89PNG")
+'''
+    result = subprocess.run([sys.executable, "-c", code, str(tmp_path / "bundle")], cwd=tmp_path,
+                            capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stdout + result.stderr

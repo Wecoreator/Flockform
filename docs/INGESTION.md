@@ -1,30 +1,28 @@
 # Ingestion guide
 
-Ingestion turns geotagged photos into tag masks stored in PostgreSQL/PostGIS. It is the
-only part of Flockform that needs models and (for reasonable speed) a GPU. It is run
-privately and offline; the website never talks to it. What each step does to an image is
-described in [ALGORITHM.md](ALGORITHM.md#2-ingestion-from-photo-to-tag-skeleton). This
-guide covers how to run it.
+Ingestion turns geotagged photos into tag masks stored in PostgreSQL/PostGIS. It is the only
+part of Flockform that needs models and, for reasonable speed, a GPU. It runs privately and
+offline; the website never talks to it.
 
-The database is described in [DATABASE.md](DATABASE.md). Sending the results to the
-website is covered in [DEPLOYMENT.md](DEPLOYMENT.md).
+Flockform ships ingestion as a **library**, `flockform.ingestion`. It has no command-line
+worker of its own. A deployment project (a worker that leases photos from its own job queue,
+fetches the imagery and commits the results) imports the library and drives it. What each step
+does to an image is described in [ALGORITHM.md](ALGORITHM.md#2-ingestion-from-photo-to-tag-skeleton).
+The database is described in [DATABASE.md](DATABASE.md).
 
 ## What you need
 
 - Python 3.12 or 3.13.
-- A PostgreSQL server with the PostGIS extension installed (a Docker setup is described
-  below and in [DEVELOPMENT.md](DEVELOPMENT.md#docker-and-compose)).
-- Photos as ordinary image files (`.jpg`, `.jpeg`, `.png`, `.webp`, `.bmp`, `.tif`,
-  `.tiff`) with EXIF GPS coordinates. Photos without a valid GPS pair are stored but
-  never shown on the map.
-- A CUDA GPU is strongly recommended. Out of the box only BiRefNet runs on the GPU;
-  see [Devices](#devices).
-- Disk space for the model downloads (Hugging Face cache) and for the originals, which
-  are stored in the database.
+- A PostgreSQL server with the PostGIS extension (see [DATABASE.md](DATABASE.md#requirements)).
+- Photos as image files (`.jpg`, `.jpeg`, `.png`, `.webp`, `.bmp`, `.tif`, `.tiff`). Position
+  and capture time come from EXIF, or from `metadata_overrides` supplied by the caller. A photo
+  without a valid position is stored but never shown on the map.
+- A CUDA GPU is strongly recommended. The CPU works but is slow.
+- Disk space for the model downloads (Hugging Face cache) and for the originals stored in the
+  database.
 
-The repository contains no photo downloader. You supply the image files (for example a
-folder of your own photos or images you fetched from a source whose licence permits
-this). Respect the licence and terms of whatever source you use.
+The repository contains no photo downloader. Respect the licence and terms of whatever imagery
+source your deployment uses.
 
 ## Install
 
@@ -32,183 +30,205 @@ this). Respect the licence and terms of whatever source you use.
 pip install -e ".[ingestion]"
 ```
 
-This installs PyTorch, Transformers and the other ingestion dependencies on top of the
-base package. Install the PyTorch build that matches your GPU first if the default
-wheel does not (see the PyTorch site). For a CPU-only or synthesis-only environment,
-`pip install -e .` is enough. `docker/constraints-ingestion.txt` lists the exact versions
-used for the container image.
+This installs PyTorch, Transformers and the other ingestion dependencies on top of the base
+package. Install the PyTorch build that matches your GPU first if the default wheel does not
+(see the PyTorch site). The base install (`pip install -e .`) is enough for synthesis and the
+static export; it does not include the ingestion library.
 
-## Configure
+The extra declares lower bounds only. A deployment that needs reproducible builds should pin
+exact versions in its own project.
 
-Copy `.env.example` to `.env` in the repository root and set the database URL. The file
-is loaded automatically (a legacy `flockform/.env` is used only if there is no root
-`.env`). Real environment variables always take precedence.
+## What the library does
 
-```
-DATABASE_URL=postgresql://graffiti_ingestion:CHANGE_ME@127.0.0.1:5432/graffiti_results
-```
+For each image, the pipeline runs these stages in order (modules are in
+`flockform/ingestion/stages/` unless noted):
 
-Environment variables read by the ingestion code:
+1. **Preprocessing** (`image_preprocessing`): resize the long side to at most 1024 px, CLAHE,
+   illumination normalization and edge-preserving denoising.
+2. **Proposals** (`proposals`): GroundingDINO tiny proposes text-prompted boxes; a first CLIP
+   check and the box selection (`boxid`) keep at most four boxes.
+3. **Second CLIP gate** (`clip_gate`): the crops that would go to BiRefNet are checked again.
+4. **Segmentation** (`segmentation`, `birefnet`): BiRefNet produces a mask per crop through a
+   cascade of resolutions and thresholds; a candidate must pass the stability checks.
+5. **Cleanup** (`cleanup`) and **normalization** (`normalization`): blob and hole cleanup, then
+   rotation and scaling onto a 512 x 512 canvas.
+6. **Quality gates** (`mask_filter`) and same-photo de-duplication (`service`).
+7. **Skeleton, stroke width and colour** (`flockform/masks`): the skeleton is stored, and a check
+   confirms that the tag can be turned into a synthesis graph. Only usable tags are exported.
 
-| Variable | Meaning |
+Device selection for the GPU stages is in `stages/device.py`.
+
+## Devices
+
+`proposals.device` (GroundingDINO and both CLIP stages) and `birefnet.device` both default to
+`auto` in `flockform/config.yaml`:
+
+| Value | Meaning |
 | --- | --- |
-| `DATABASE_URL` | PostgreSQL URL. Required unless `debug: true` (see below). |
-| `DATABASE_SCHEMA_MANAGED` | Set to `1` to skip schema creation at startup (the container setup does this; the schema is then created by an admin step). |
-| `BIREFNET_DEVICE` | Overrides `birefnet.device` (`cuda` or `cpu`). |
-| `BIREFNET_MODEL_ID`, `BIREFNET_MODEL_REVISION` | Override the BiRefNet model and its pinned revision. |
+| `auto` | `cuda` when PyTorch sees a CUDA device, otherwise `cpu`. |
+| `cpu` | Run on the CPU. |
+| `cuda`, `cuda:N` | Run on the GPU. Strict: if CUDA or device N is missing, loading fails with an error. There is no silent fallback to the CPU. |
 
-Everything else is set in [`flockform/config.yaml`](../flockform/config.yaml): input folder
-(`in_dir`, default `../data/images`, relative to the config file), preprocessing, detector
-and CLIP settings, BiRefNet thresholds, cleanup and normalization. If you override a model
-id you must also give an explicit commit revision. Any change to a result-affecting setting
-changes the processing version and makes existing photos eligible for re-processing
-(see [Re-running and caching](#re-running-and-caching)).
+Devices are resolved when a model is loaded. `ReferencePipeline(..., device=...)` sets both
+stages at once. Environment variables such as `BIREFNET_DEVICE` are **not** read by
+`ReferencePipeline`; they apply only when a caller loads the configuration with environment
+overrides enabled.
 
-### Devices
+The device changes speed, not the method, but `proposals.device` is part of the storage identity;
+see [Storage and identity](#storage-and-identity).
 
-`birefnet.device` defaults to `cuda`; if CUDA is not available the code logs a warning and
-uses the CPU. The detector (GroundingDINO) and both CLIP stages follow
-`proposals.device`, which is **not** set in the shipped config and therefore defaults to
-`cpu`. To run them on the GPU as well, add `device: "cuda"` under `proposals:` in your
-config. This does not change results, only speed (device is excluded from the processing
-version).
+## Configuration
 
-### Model downloads
+The packaged configuration is returned by `flockform.config_path()` and loaded by
+`flockform.load_pipeline_config(path)`. Each stage's parameters are grouped by section
+(`preprocessing`, `proposals`, `clip_gate`, `birefnet`, `postprocessing_cleanup`,
+`normalization`, `average_tag_weighted_graph`). A deployment can pass its own YAML text to
+`ReferencePipeline`; start from the packaged file, because missing keys fall back to the defaults
+in `flockform/config.py`.
 
-Models are downloaded from Hugging Face on first use and cached in the Hugging Face cache
-(`HF_HOME`). They are pinned by commit revision in the config:
+Model identifiers are pinned by commit revision:
 
-| Model | Config key | Revision |
+| Model | Config keys | Revision |
 | --- | --- | --- |
-| `IDEA-Research/grounding-dino-tiny` | `proposals.gdino_revision` | `a2bb814dd30d776dcf7e30523b00659f4f141c71` |
-| `openai/clip-vit-base-patch32` | `proposals.clip_revision` | `3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268` |
-| `ZhengPeng7/BiRefNet` | `birefnet.model_revision` | `e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4` |
+| `IDEA-Research/grounding-dino-tiny` | `proposals.gdino_model_id`, `proposals.gdino_revision` | `a2bb814dd30d776dcf7e30523b00659f4f141c71` |
+| `openai/clip-vit-base-patch32` | `proposals.clip_model_id`, `proposals.clip_revision` | `3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268` |
+| `ZhengPeng7/BiRefNet` | `birefnet.model_id`, `birefnet.model_revision` | `e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4` |
 
-BiRefNet is loaded with `trust_remote_code=True`: its model code is downloaded from the
-Hugging Face repository and executed. The pinned revision limits this to the reviewed
-commit. Do not change the revision without reviewing the new code.
+BiRefNet is loaded with `trust_remote_code=True`, so its model code is downloaded and executed.
+The pinned revision limits this to the reviewed commit. Do not change a revision without
+reviewing the new code. Models are downloaded on first use into the Hugging Face cache (`HF_HOME`).
 
-## Run
+## Using the library
 
-All commands run from the repository root.
+`flockform.ingestion.ReferencePipeline` is the entry point. It loads the models once, and each
+image is processed through a fork of it.
 
-Process every image in the configured input folder:
-
-```bash
-flockform-ingest --config flockform/config.yaml
+```python
+ReferencePipeline(config_yaml, device="auto", lookup=lambda digest, version: None,
+                  high_resolution_loader=None, max_source_pixels=100_000_000,
+                  native_cache_lookup=None)
 ```
 
-(`python -m flockform.ingestion_worker` is equivalent.) When it finishes it prints a JSON
-line with the status and the database ids of the photos.
+- `config_yaml`: the configuration as text, for example `config_path().read_text(encoding="utf-8")`.
+- `device`: `"auto"`, `"cpu"`, `"cuda"` or `"cuda:N"`, applied to proposals and BiRefNet.
+- `lookup(digest, version)`: called with the SHA-256 of the image bytes and the processing
+  version. Return `None` when nothing is stored, or a dict with the stored `photo_id` and
+  `summary` to reuse that extraction; the pipeline then skips the models for that image.
+- `high_resolution_loader(image_id)`: optional; returns the highest-resolution source bytes (see
+  [Native high-resolution crops](#native-high-resolution-crops)).
+- `native_cache_lookup(image_id, analysis_sha256, version)`: optional; used only with
+  `high_resolution_loader`.
 
-Process specific files:
+Methods:
 
-```bash
-flockform-ingest --config flockform/config.yaml path/to/photo1.jpg path/to/photo2.jpg
+- `fork()`: a per-image context that borrows the loaded models and has its own store, crop
+  buffers and temporary directory. The owner pipeline must outlive its forks.
+- `process_steps(original, image_id)`: a generator for one image. Each yielded value names the
+  next step (for example `lookup`, `detect`, `segment`, `evaluate`, `finish`), so a scheduler can
+  run GPU steps on one owner thread and CPU steps on others. Advance each generator serially. The
+  result is the generator's return value (`StopIteration.value`), not a yielded value.
+- `close()`: removes the temporary directory.
+
+The result is a dict with `digest`, `version`, `summary`, `masks`, `config`, `crops`, `cache_hit`
+and, with a high-resolution loader, `source_bytes` and `source_resolution`. On a cache hit `masks`
+is `None`. On a cache miss the same payload is also kept in `child.store.payload`. The library
+never writes to the database: the caller stores the result.
+
+Example, one image through a fork, committed by the caller in its own transaction:
+
+```python
+from flockform import config_path
+from flockform.ingestion import ReferencePipeline
+from flockform.storage.database import ExtractionStore
+
+def find_extraction(digest, version):
+    ...  # return {"photo_id": ..., "summary": ...} from your database, or None
+
+def run_one(steps):
+    # Sequential driver for illustration; a real scheduler sends each step to the lane it names.
+    while True:
+        try:
+            next(steps)
+        except StopIteration as done:
+            return done.value
+
+pipe = ReferencePipeline(config_path().read_text(encoding="utf-8"), device="cuda:0",
+                         lookup=find_extraction)
+try:
+    result = run_one(pipe.fork().process_steps(image_bytes, image_id))
+    if not result["cache_hit"]:
+        with conn.transaction():           # conn: your psycopg connection
+            store = ExtractionStore.from_connection(conn)
+            store.save(result["digest"], result["version"], image_path, image_bytes,
+                       result["summary"], result["masks"], result["config"])
+finally:
+    pipe.close()
 ```
 
-Explicit-file mode exits with a non-zero status if any image fails. A batch run records
-failures in the `ingestion_errors` table and in the log; do not assume every input
-succeeded from the exit code alone.
+`ExtractionStore.from_connection` borrows your connection, so the deployment commits the
+extraction, photo and tags in its own transaction. `save` creates the photo row when needed; to
+store explicit position or capture-time overrides, call `ensure_photo(image_path, original,
+metadata_overrides=...)` first and pass its id as `photo_id=` to `save`.
 
-Keep the models loaded and feed paths on standard input, one per line:
+Source bytes stay in memory. Do not write them to logs or to JSON hand-offs.
 
-```bash
-flockform-ingest --config flockform/config.yaml --stdin-images
-```
+## Storage and identity
 
-Each line produces one JSON result on stdout; logs and progress bars go to stderr:
+- A photo is identified by the SHA-256 of its original bytes.
+- `processing_version` (`flockform.storage.database.processing_version`) hashes
+  `EXTRACTION_ALGORITHM_VERSION` and the result-affecting configuration of every stage: model
+  revisions, thresholds, prompts and so on.
+- `proposals.device` is part of that configuration, so it is part of the identity. The literal
+  string `auto` is an identity of its own: a result computed on `cuda` is not reused by a run
+  configured with `cpu`, and an `auto` run does not reuse results from an explicit `cuda` run. Pass
+  an explicit device for a stable identity.
+- `birefnet.device` is excluded from the identity because it only changes speed.
+- When a stored photo has a different version from the current one, it is processed again and its
+  old extraction is replaced in one transaction. The original is saved before inference starts, so
+  a model crash does not lose the photo.
+- When you change extraction behaviour in code, bump `EXTRACTION_ALGORITHM_VERSION` in
+  `flockform/storage/database.py`, or stored results will hide the change.
 
-```json
-{"image":"photo.jpg","status":"ok","photo_id":42,"content_sha256":"...","processing_version":"...","cache_hit":false,"output_dir":null}
-```
+## Native high-resolution crops
 
-On failure the result has `"status": "error"` and an `error` message, and processing
-continues with the next line. The paths belong to the machine running ingestion; they are
-not URLs.
+By default detection and segmentation work on the 1024 px analysis image, and the tags are cropped
+from it. With `high_resolution_loader` set, detection still runs on the analysis image, but the
+boxes are mapped onto the native image and BiRefNet segments native-resolution crops:
 
-Other options: `--no-progress` turns off progress bars, `--verbose` shows per-stage timings
-and HTTP logs. On Windows, ingestion asks the system not to sleep for its lifetime
-(`flockform/power.py`); the screen may still turn off, and a closed lid or critical battery
-is not overridden.
+- The loader must return the source bytes for `image_id`. The pipeline never upscales. It refuses
+  a source whose aspect ratio does not match the analysis image, or one above `max_source_pixels`;
+  there is no silent fallback to a smaller image.
+- The 512 px fast path of BiRefNet is turned off in this mode.
+- The processing version gets a `native-crops-v2` suffix, so these results are stored separately.
+- Crops are saved as JPEG at quality 98 without chroma subsampling, with the source hash in their
+  metadata. Without the loader, crops are JPEG quality 92.
+- `native_cache_lookup` can reuse a stored native-crop extraction when the analysis image and the
+  source bytes still match its manifest. Any mismatch falls back to full processing.
 
-`flockform-pipeline` (`python -m flockform.main`) is an older combined command that runs
-ingestion followed by a local synthesis. It is kept for compatibility; prefer the separate
-commands above.
+## Mapillary references
 
-### Output modes
-
-- `debug: false` (default): nothing is written locally. Results go to PostgreSQL only, so
-  `DATABASE_URL` is required.
-- `debug: true`: detailed diagnostic images and JSON (overlays, proposals, per-crop masks,
-  tag summaries) are written under `runs_root/<run_name>/`. Without `DATABASE_URL`, this
-  mode processes images locally only. Set `save_probability_npy: true` if you also want raw
-  probability arrays.
-
-### Re-running and caching
-
-A photo is identified by the SHA-256 of its bytes. If the database already holds an
-extraction for that hash with the same `processing_version`, the photo is skipped and no
-model runs. If the version differs (you changed settings, model revisions or the algorithm
-version), the photo is processed again and its old extraction is replaced atomically. If
-processing fails, the previous extraction and the stored original remain. The original is
-saved before inference starts, so a model crash does not lose the photo.
-
-When you change extraction behaviour in code, bump `EXTRACTION_ALGORITHM_VERSION` in
-`flockform/database.py`, otherwise stored results will hide the change.
-
-## Docker
-
-`Dockerfile.ingestion` and `compose.yaml` run PostGIS, a one-off schema initialisation and
-the ingestion worker in containers. Step-by-step instructions, including GPU use and
-backups, are in [DEVELOPMENT.md](DEVELOPMENT.md#docker-and-compose). In short:
-
-```bash
-# create .env.docker with random passwords (Windows PowerShell)
-powershell -NoProfile -ExecutionPolicy Bypass -File ./docker/setup-env.ps1
-docker compose --env-file .env.docker up -d --build          # db + schema/roles
-docker compose --env-file .env.docker run --rm --build ingestion
-```
-
-## Using the pipeline from your own scheduler
-
-`flockform.reference.ReferencePipeline` wraps `IngestionService` for a caller that manages
-its own job queue and transactions (for example a crawler that leases photos to workers). It
-keeps the models loaded and returns masks and an extraction summary instead of writing to
-the database, so the caller can commit them with `ExtractionStore.from_connection(conn)` in
-its own transaction. Highlights:
-
-- `ReferencePipeline(config_yaml, device="cpu", lookup=..., high_resolution_loader=None, ...)`;
-  `process(original_bytes, image_id)` is synchronous. `fork()` and `process_steps(...)`
-  expose a staged form for schedulers that overlap CPU, I/O and GPU work. Each generator
-  must be advanced serially, and the GPU stages must be driven by a single owner thread.
-- An optional `high_resolution_loader(image_id)` returns the highest-resolution source bytes
-  after detection succeeded. Detection still runs on the analysis image; boxes are mapped
-  to the native image and BiRefNet segments native-resolution crops. It never upscales and
-  refuses sources whose dimensions do not align with the analysis image. This mode skips the
-  512 px fast path and gets its own processing version.
-- Source bytes are only ever held in memory by this wrapper; the caller must not persist
-  them through logs or JSON hand-offs.
-
-Photo metadata (position, capture time) normally comes from EXIF. `ExtractionStore.ensure_photo`
-accepts explicit `metadata_overrides` (latitude, longitude, capture time and offset) for
-sources whose position is known from elsewhere.
+Mapillary imagery is referenced, not copied. `flockform/storage/mapillary_storage.py` records a
+Mapillary asset by image id and checksum. When the original is needed again,
+`ExtractionStore.get_original` re-downloads it with `MAPILLARY_ACCESS_TOKEN` (or
+`ACCESS_TOKEN`) and verifies the checksum. The library itself never downloads imagery: the
+deployment fetches the bytes and passes them in, or supplies them through `high_resolution_loader`.
+Mapillary imagery is CC BY-SA 4.0; credit "Imagery © Mapillary contributors".
 
 ## Troubleshooting
 
-- **`CUDA is unavailable`**: your PyTorch build or driver cannot use the GPU, so BiRefNet
-  falls back to the CPU, which is slow. Install a CUDA build of PyTorch, or set
-  `BIREFNET_DEVICE=cpu` to make the choice explicit.
+- **`Device 'cuda' was requested but CUDA is not available`**: PyTorch cannot see a CUDA device.
+  Install a CUDA build of PyTorch and check the driver, or use `device="auto"` (falls back to the
+  CPU) or `"cpu"` explicitly.
+- **`only N CUDA device(s) are present`**: the requested `cuda:N` index does not exist.
+- **Slow runs**: expected on the CPU. `auto` resolves to the CPU when CUDA is missing, so check
+  which device your deployment passes.
 - **Hugging Face 404 messages for optional files** (processor, chat template, safetensors
-  variants) can appear while a loader probes for files. If loading continues and extraction
-  proceeds, they are harmless.
-- **`PostgreSQL connection failed (5s timeout)`**: check the host, port and credentials in
-  `DATABASE_URL`. From the host machine use `127.0.0.1` and the published port; a Docker
-  service name such as `db` resolves only inside the Docker network.
-- **PostGIS missing**: the server needs the PostGIS package installed once; the application
-  then enables the extension itself, which normally needs an administrator role. See
-  [DATABASE.md](DATABASE.md#requirements).
-- **CPU ingestion killed (exit 137) in Docker**: out of memory. Give the container or WSL more
-  memory, or use the GPU.
-- **Nothing appears on the map**: only photos with valid GPS and at least one usable tag are
+  variants) appear while a loader probes for files. If loading continues and extraction proceeds,
+  they are harmless.
+- **Model download fails or is slow**: models come from Hugging Face on first use and are cached
+  in `HF_HOME`. Allow network access once, or copy a populated cache into place. Keep the pinned
+  revisions unchanged.
+- **Process killed without a traceback**: usually out of memory. Give the process more memory or
+  run on a GPU with more memory, and reduce `clip_batch_size` if needed.
+- **Nothing appears on the map**: only photos with a valid position and at least one usable tag are
   exported. Not every detected shape passes the quality gates.

@@ -46,10 +46,11 @@ Three stages with very different costs and trust levels:
 
 ## 2. Ingestion: from photo to tag skeleton
 
-Entry points: `flockform-ingest` (`flockform/ingestion_worker.py`) and the service class
-`IngestionService` in `flockform/ingestion.py`. The input is a folder of image files or
-explicit paths. Position and capture time are read from EXIF; photos without a valid
-GPS pair are stored but never exported.
+Entry point: `ReferencePipeline` in `flockform/ingestion/reference.py`, which wraps the staged
+`IngestionService` in `flockform/ingestion/service.py`. The library is driven by a deployment
+that supplies one image's bytes and an image id at a time; it does not scan folders. Position
+and capture time are read from EXIF; photos without a valid GPS pair are stored but never
+exported.
 
 ```mermaid
 flowchart TD
@@ -75,7 +76,7 @@ flowchart TD
 
 ### 2.1 Preprocessing
 
-`flockform/image_preprocessing.py`, preset `clahe_illumination_denoise`:
+`flockform/ingestion/stages/image_preprocessing.py`, preset `clahe_illumination_denoise`:
 
 1. **Resize** so the long side is at most 1024 px (`INTER_AREA`; images are never
    upscaled).
@@ -90,7 +91,7 @@ orientation is **not** applied (see [limitations](#7-known-limitations-and-failu
 
 ### 2.2 Proposal detection
 
-`flockform/proposals.py`, `flockform/boxid.py`. All thresholds below are in the
+`flockform/ingestion/stages/proposals.py`, `flockform/ingestion/stages/boxid.py`. All thresholds below are in the
 `proposals:` section of the config.
 
 1. **GroundingDINO** (`IDEA-Research/grounding-dino-tiny`) is prompted with the text
@@ -123,7 +124,7 @@ orientation is **not** applied (see [limitations](#7-known-limitations-and-failu
 
 ### 2.3 Second CLIP gate
 
-`flockform/clip_gate.py`, `clip_gate_config.py`, `clip_gate:` in the config. The crops
+`flockform/ingestion/stages/clip_gate.py`; its settings are the `clip_gate:` section of the config. The crops
 BiRefNet would receive (box padded by `birefnet.crop_padding_frac = 0.10`) are letterboxed
 to CLIP's input size with grey padding, so wide or tall tags are not centre-cropped.
 Cosine similarity is computed against 4 positive prompts (for example "a close-up photo
@@ -144,7 +145,7 @@ graffiti on signs or utility boxes.
 
 ### 2.4 Segmentation with BiRefNet
 
-`flockform/segmentation.py`, `flockform/birefnet.py` (`ZhengPeng7/BiRefNet`). BiRefNet
+`flockform/ingestion/stages/segmentation.py`, `flockform/ingestion/stages/birefnet.py` (`ZhengPeng7/BiRefNet`). BiRefNet
 produces a foreground probability map for each crop. The code does not trust a single
 pass; it runs a cascade and accepts the first mask that passes a set of checks.
 
@@ -178,7 +179,7 @@ The cascade:
 
 ### 2.5 Cleanup
 
-`flockform/postprocessing_cleanup.py`, applied to each accepted crop mask:
+`flockform/ingestion/stages/cleanup.py`, applied to each accepted crop mask:
 
 - remove connected blobs smaller than 64 px;
 - fill small holes (at most 24 px) that are compact (compactness at least 0.28, aspect
@@ -190,7 +191,7 @@ The cascade:
 
 ### 2.6 Normalization
 
-`flockform/normalization.py`. Every tag is mapped onto a 512 x 512 canvas so that tags
+`flockform/ingestion/stages/normalization.py`. Every tag is mapped onto a 512 x 512 canvas so that tags
 from different photos are directly comparable:
 
 1. **Rotate** so the principal axis of the ink pixels (PCA) is horizontal. Rotation is
@@ -211,7 +212,7 @@ from different photos are directly comparable:
 
 ### 2.7 Mask quality gates and same-photo deduplication
 
-After normalization (`flockform/tag_mask_filter.py`, `ingestion.py`):
+After normalization (`flockform/ingestion/stages/mask_filter.py`, `flockform/ingestion/service.py`):
 
 - **Dense blob**: reject when the bounding-box fill ratio is at least 0.68, there is a
   single component, no holes, and circularity is at least 0.35. This catches filled
@@ -232,13 +233,14 @@ There is no deduplication *across* photos.
 
 ### 2.8 Skeleton, stroke width and colour
 
-- **Skeleton** (`flockform/skeleton.py`): Zhang-Suen thinning of the normalized mask,
+- **Skeleton** (`flockform/masks/skeleton.py`): Zhang-Suen thinning of the normalized mask,
   implemented with a 256-entry lookup table and iterated until nothing changes (at most
   512 iterations). The skeleton is stored as a 512 x 512 binary PNG.
-- **Stroke width** (`flockform/tag_metrics.py`): the median radius along the ridge of the
-  Euclidean distance map of the cleaned mask, `width = 2 * median_radius - 1`, scaled back
-  to the pixels of the original photo. It is stored but **not used** by the current
-  synthesis, which draws a fixed width.
+- **Stroke width** (`flockform/masks/metrics.py`): the median radius along the ridge of the
+  Euclidean distance map of the mask, `width = 2 * median_radius - 1`. Ingestion stores it in
+  the pixels of the original crop as `average_stroke_width_px`; this value is provenance only.
+  Synthesis measures every selected tag again on its normalized 512 px mask (`stroke_width_px`)
+  and uses those measurements for the rendered width (section 5.8).
 - **Dominant colour**: take the interior ink pixels of the original (not preprocessed)
   crop, run k-means with k = 3, and choose the cluster that maximizes
   `count * max(contrast - 8, 0)^1.5`, where `contrast` is the Lab distance to the median
@@ -258,9 +260,10 @@ diagnostics in the extraction summary.
 - A photo is identified by the SHA-256 of its original bytes. The same file is stored
   once, however often it is encountered; the paths seen are recorded separately.
 - `processing_version` is the SHA-256 of a JSON document holding
-  `EXTRACTION_ALGORITHM_VERSION` (`flockform/database.py`) and the result-affecting
-  configuration of every stage, including model revisions and CLIP prompts. Device
-  choice, debug flags and output flags are excluded.
+  `EXTRACTION_ALGORITHM_VERSION` (`flockform/storage/database.py`) and the result-affecting
+  configuration of every stage, including model revisions and CLIP prompts. The
+  `proposals.device` setting is part of it, so a result made on one device is not reused for
+  another device setting; the BiRefNet device, debug flags and output flags are excluded.
 - If a photo already has an extraction with the same `processing_version`, inference is
   skipped. If the version differs, the extraction is recomputed and replaces the old one
   in a single transaction. There is exactly one current extraction per photo.
@@ -297,7 +300,7 @@ The coloured cells on the map are computed in the browser from `index.json`
 ## 4. Location selection
 
 Implemented twice and kept identical: TypeScript in `web/src/data.ts` and Python in
-`flockform/web/static_selection.py` (candidates) plus `flockform/selection.py` (final
+`flockform/web/static_selection.py` (candidates) plus `flockform/synthesis/selection.py` (final
 choice and weights). `npm test` checks that both produce the same output.
 
 ```mermaid
@@ -345,7 +348,7 @@ farthest distance used.
 
 ### Distance weights
 
-`flockform/selection.py: location_weights`. For a tag at distance `d` kilometres:
+`flockform/synthesis/selection.py: location_weights`. For a tag at distance `d` kilometres:
 
 ```
 raw(d)    = floor + (1 - floor) * exp(-d / distance_scale_km)
@@ -368,8 +371,8 @@ So the nearest tags can count up to about 6.7 times as much as the farthest.
 
 ## 5. Synthesis: from tag skeletons to one average tag
 
-Entry point: `render_png` in `flockform/browser_synthesis.py`; the main work is in
-`flockform/average_tag_weighted_graph.py` and `flockform/weighted_graph_core.py`. The
+Entry point: `render_png` in `flockform/synthesis/browser.py`; the main work is in
+`flockform/synthesis/weighted_graph.py` and `flockform/synthesis/graph_core.py`. The
 modules use only numpy, OpenCV and Pillow, so the same code runs natively (CLI, tests)
 and in Pyodide. No randomness is used in this stage: given the same ordered input and
 weights, the algorithm is a fixed sequence of steps.
@@ -388,8 +391,8 @@ flowchart TD
 
 ### 5.1 Skeleton to graph
 
-`flockform/weighted_graph_inputs.py: graph_from_mask`, helpers in
-`flockform/average_tag_graph.py`.
+`flockform/synthesis/graph_inputs.py: graph_from_mask`, helpers in
+`flockform/synthesis/graph_render.py`.
 
 1. Clean the normalized mask (close with a 3 px ellipse, drop fragments under 56 px, fill
    enclosed holes up to 72 px). If 24 px or fewer remain, the tag is unusable.
@@ -520,9 +523,12 @@ Applied to the relaxed graph, in this order:
 
 ### 5.8 Rendering, stroke width and colour
 
-- The final graph is drawn with anti-aliased polylines, **9 px** wide, on a 512 x 512
-  canvas. The width is a fixed value (`stroke_width = 9`, clipped to 4-9); the measured
-  per-tag stroke widths are not used.
+- The final graph is drawn with anti-aliased polylines on a 512 x 512 canvas. The width is set
+  by `average_tag_weighted_graph.stroke_width` in the config. `auto` (the default) measures each
+  selected tag on its normalized mask, takes the location-weighted median of those widths, rounds
+  it and clips it to 2-24 px. An integer from 2 to 24 forces that width. If no tag can be
+  measured, the width is 9 px. The synthesis summary reports the rendered width, the measured
+  median and the setting.
 - **Colour**: the dominant colours of the selected tags are reduced to one observed colour
   with `representative_color`. It converts them to Lab and picks the colour that has the
   smallest weighted total Lab distance to all the others, using the location weights. This
@@ -534,14 +540,14 @@ Applied to the relaxed graph, in this order:
 
 Parameters you can tune in `average_tag_weighted_graph:` in the config:
 `sample_count`, `distance_scale_km`, `distance_weight_floor`, `seam_gap_px`,
-`min_detached_length_px`, `max_components`, `detached_clearance_px`, `selection_seed`.
-The relaxation constants (145 iterations, gains 0.095 / 0.21 / 0.018 / 0.10) and the
-canvas size (512) are in code. The `canvas_size`, `pattern` and `out_dir_name` entries
-in the config are only used by the local command-line tools.
+`min_detached_length_px`, `max_components`, `detached_clearance_px`, `selection_seed`,
+`stroke_width`. The relaxation constants (145 iterations, gains 0.095 / 0.21 / 0.018 / 0.10) and
+the canvas size (512) are in code. The `canvas_size` and `out_dir_name` entries in the config are
+only used by the local command-line tools.
 
 ### 5.9 Command-line variant
 
-`flockform-synthesize` (`flockform/synthesis_worker.py`) runs the same synthesis against
+`flockform-synthesize` (`flockform/synthesis/cli.py`) runs the same synthesis against
 PostGIS. Its location query (`ExtractionStore.nearest_masks`) uses the same
 nearest-photo boundary rule and the same weights, but it does **not** snap the pin to a
 10 m cell and has **no radius limit**. It is a developer tool, not the website path.
@@ -578,8 +584,9 @@ Caveats:
 - The output is a stylised blend of three donor regions, shaped by the others. It is not
   an average in a statistical sense and it says nothing about the "typical" tag of a
   place beyond the sampled data.
-- Only skeleton geometry is used. Stroke width, fill, outlines and 3D lettering are not
-  represented, and the width is fixed at 9 px. Bubble letters and filled pieces thin
+- Only skeleton geometry is used. Fill, outlines and 3D lettering are not represented, and the
+  stroke width is one value for the whole image (by default the weighted median of the selected
+  tags' widths). Bubble letters and filled pieces thin
   down to a skeleton that no longer looks like the original.
 - The left/middle/right split assumes a horizontal, left-to-right tag after
   normalization. The 180 degree resolver is a heuristic and can orient a tag upside down.

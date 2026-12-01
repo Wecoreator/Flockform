@@ -10,7 +10,40 @@ from typing import Any, Optional
 
 import yaml
 
-from .clip_gate_config import GateConfig
+# Semantic-gate recipe. Part of the extraction identity (see storage.database.extraction_config).
+POSITIVE_TEXTS = (
+    'a close-up photo of a handwritten graffiti tag',
+    'a photo of spray-painted graffiti lettering on a wall',
+    'a photo of graffiti ink strokes',
+    'a photo of a painted graffiti piece',
+)
+NEGATIVE_TEXTS = (
+    'a photo of a trash can or garbage bin',
+    'a photo of metal bollards and poles',
+    'a photo of a metal railing or fence',
+    'a photo of a park or street scene without graffiti',
+    'a photo of a blank wall without graffiti',
+    'a photo of a traffic sign',
+    'a photo of trees and vegetation',
+    'a photo of litter or a discarded object',
+    'a photo of an electrical panel or utility box',
+    'a photo of printed text on a manufactured sign',
+    'a photo of a plain painted solid surface',
+)
+
+
+@dataclass(frozen=True)
+class GateConfig:
+    enabled: bool = False
+    minimum_similarity: float = .20
+    minimum_margin: float = .02
+    batch_size: int = 8
+    allow_blank_wall_margin_override: bool = False
+    additional_negative_texts: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        if self.batch_size < 1 or not -1 <= self.minimum_similarity <= 1 or not 0 <= self.minimum_margin <= 2:
+            raise ValueError('Invalid CLIP gate thresholds/batch size')
 
 
 def default_clip_gate_config() -> GateConfig:
@@ -35,6 +68,25 @@ def _json_safe(value: Any) -> Any:
     return value
 
 
+DEVICE_PATTERN = re.compile(r"auto|cpu|cuda(:\d+)?")
+STROKE_WIDTH_RANGE = (2, 24)
+
+
+def _parse_stroke_width(value: Any) -> int | str:
+    if isinstance(value, str) and value.strip().lower() == "auto":
+        return "auto"
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError("average_tag_weighted_graph.stroke_width must be 'auto' or an integer")
+    try:
+        width = int(value)
+    except ValueError:
+        raise ValueError("average_tag_weighted_graph.stroke_width must be 'auto' or an integer") from None
+    if not STROKE_WIDTH_RANGE[0] <= width <= STROKE_WIDTH_RANGE[1]:
+        raise ValueError("average_tag_weighted_graph.stroke_width must be 'auto' or in "
+                         f"[{STROKE_WIDTH_RANGE[0]}, {STROKE_WIDTH_RANGE[1]}]")
+    return width
+
+
 def _load_yaml(path: Path) -> dict[str, Any]:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
@@ -56,7 +108,7 @@ class PreprocessingStageConfig:
 
 @dataclass(frozen=True)
 class ProposalStageConfig:
-    device: str = "cpu"
+    device: str = "auto"
     text_prompt: str = "graffiti. graffiti tag."
     box_threshold: float = 0.20
     text_threshold: float = 0.20
@@ -101,7 +153,7 @@ class ProposalStageConfig:
 class BiRefNetStageConfig:
     model_id: str = "ZhengPeng7/BiRefNet"
     model_revision: str = "e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4"
-    device: str = "cuda"
+    device: str = "auto"
     threshold: float = 0.50
     inference_base_size: int = 1024
     inference_higher_size: int = 1280
@@ -191,7 +243,6 @@ class AverageTagWeightedGraphConfig:
     enabled: bool = True
     sample_count: int = 50
     canvas_size: int = 512
-    pattern: str = "*__05_tag_normalized_mask.png"
     out_dir_name: str = "average_tag_weighted_graph"
     selection_seed: int = 17
     distance_scale_km: float = 1.0
@@ -200,15 +251,16 @@ class AverageTagWeightedGraphConfig:
     min_detached_length_px: float = 90.0
     max_components: int = 8
     detached_clearance_px: int = 6
+    # "auto" measures the stroke width of the selected tags (location-weighted median);
+    # an integer forces that rendered width in canvas pixels.
+    stroke_width: int | str = "auto"
 
 
 @dataclass(frozen=True)
 class PipelineConfig:
-    in_dir: Path
     runs_root: Path
     run_name: Optional[str]
     debug: bool
-    save_config_snapshot: bool
     preprocessing: PreprocessingStageConfig
     proposals: ProposalStageConfig
     birefnet: BiRefNetStageConfig
@@ -220,8 +272,22 @@ class PipelineConfig:
     def resolved_run_name(self) -> str:
         return self.run_name or datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    def to_json_dict(self) -> dict[str, Any]:
-        return _json_safe(asdict(self))
+
+def _require_supported(pre: PreprocessingStageConfig, norm: NormalizationConfig,
+                       post: PostprocessingCleanupConfig) -> None:
+    """Fields kept only because they are part of the extraction identity accept one value.
+
+    Experimental alternatives were removed from the pipeline; a config asking for one fails
+    loudly instead of being silently ignored.
+    """
+    if pre.preset != "clahe_illumination_denoise" or pre.extra_steps:
+        raise ValueError("preprocessing supports only preset 'clahe_illumination_denoise' without extra_steps")
+    if norm.allow_180_flip:
+        raise ValueError("normalization.allow_180_flip is not supported (use resolve_180_flip)")
+    if norm.flip_template_profile:
+        raise ValueError("normalization.flip_template_profile is not supported; it must be empty")
+    if post.smooth_mode != "distance":
+        raise ValueError("postprocessing_cleanup.smooth_mode must be 'distance'")
 
 
 def load_pipeline_config(config_path: Path, *, environment_overrides: bool = True) -> tuple[PipelineConfig, dict[str, Any]]:
@@ -249,7 +315,7 @@ def load_pipeline_config(config_path: Path, *, environment_overrides: bool = Tru
     )
 
     proposal_cfg = ProposalStageConfig(
-        device=str(proposal_raw.get("device", "cpu")),
+        device=str(proposal_raw.get("device", "auto")),
         text_prompt=str(proposal_raw.get("text_prompt", "graffiti. graffiti tag.")),
         box_threshold=float(proposal_raw.get("box_threshold", 0.20)),
         text_threshold=float(proposal_raw.get("text_threshold", 0.20)),
@@ -294,7 +360,7 @@ def load_pipeline_config(config_path: Path, *, environment_overrides: bool = Tru
     birefnet_cfg = BiRefNetStageConfig(
         model_id=os.getenv("BIREFNET_MODEL_ID", str(birefnet_raw.get("model_id", "ZhengPeng7/BiRefNet"))) if environment_overrides else str(birefnet_raw.get("model_id", "ZhengPeng7/BiRefNet")),
         model_revision=os.getenv("BIREFNET_MODEL_REVISION", str(birefnet_raw.get("model_revision", BiRefNetStageConfig.model_revision))) if environment_overrides else str(birefnet_raw.get("model_revision", BiRefNetStageConfig.model_revision)),
-        device=os.getenv("BIREFNET_DEVICE", str(birefnet_raw.get("device", "cuda"))) if environment_overrides else str(birefnet_raw.get("device", "cuda")),
+        device=os.getenv("BIREFNET_DEVICE", str(birefnet_raw.get("device", "auto"))) if environment_overrides else str(birefnet_raw.get("device", "auto")),
         threshold=float(birefnet_raw.get("threshold", 0.50)),
         inference_base_size=int(birefnet_raw.get("inference_base_size", 1024)),
         inference_higher_size=int(birefnet_raw.get("inference_higher_size", 1280)),
@@ -368,6 +434,9 @@ def load_pipeline_config(config_path: Path, *, environment_overrides: bool = Tru
             raise ValueError(f"Provide an explicit model revision for custom model {model_id}")
         if not re.fullmatch(r"[0-9a-f]{40}", revision):
             raise ValueError(f"Model {model_id} revision must be an immutable 40-character commit hash")
+    for name, device in (("proposals.device", proposal_cfg.device), ("birefnet.device", birefnet_cfg.device)):
+        if not DEVICE_PATTERN.fullmatch(device):
+            raise ValueError(f"{name} must be 'auto', 'cpu', 'cuda' or 'cuda:N', got {device!r}")
     post_cfg = PostprocessingCleanupConfig(
         enabled=bool(post_raw.get("enabled", True)),
         remove_small_blobs=bool(post_raw.get("remove_small_blobs", True)),
@@ -408,11 +477,11 @@ def load_pipeline_config(config_path: Path, *, environment_overrides: bool = Tru
         downscale_blur_strength=float(norm_raw.get("downscale_blur_strength", 0.8)),
         output_threshold=float(norm_raw.get("output_threshold", 0.5)),
     )
+    _require_supported(pre_cfg, norm_cfg, post_cfg)
     avg_graph_cfg = AverageTagWeightedGraphConfig(
         enabled=bool(avg_graph_raw.get("enabled", True)),
         sample_count=int(avg_graph_raw.get("sample_count", 50)),
         canvas_size=int(avg_graph_raw.get("canvas_size", 512)),
-        pattern=str(avg_graph_raw.get("pattern", "*__05_tag_normalized_mask.png")),
         out_dir_name=str(avg_graph_raw.get("out_dir_name", "average_tag_weighted_graph")),
         selection_seed=int(avg_graph_raw.get("selection_seed", 17)),
         distance_scale_km=float(avg_graph_raw.get("distance_scale_km", 1.0)),
@@ -421,6 +490,7 @@ def load_pipeline_config(config_path: Path, *, environment_overrides: bool = Tru
         min_detached_length_px=float(avg_graph_raw.get("min_detached_length_px", 90)),
         max_components=int(avg_graph_raw.get("max_components", 8)),
         detached_clearance_px=int(avg_graph_raw.get("detached_clearance_px", 6)),
+        stroke_width=_parse_stroke_width(avg_graph_raw.get("stroke_width", "auto")),
     )
     if avg_graph_cfg.sample_count < 3:
         raise ValueError("average_tag_weighted_graph.sample_count must be at least 3")
@@ -435,11 +505,9 @@ def load_pipeline_config(config_path: Path, *, environment_overrides: bool = Tru
     cfg = PipelineConfig(
         clip_gate=GateConfig(**{**asdict(default_clip_gate_config()),
                                **(raw.get('clip_gate', {}) or {})}),
-        in_dir=_resolve_path(base_dir, str(raw.get("in_dir", "../data/images"))),
         runs_root=_resolve_path(base_dir, str(raw.get("runs_root", "../runs"))),
         run_name=raw.get("run_name"),
         debug=bool(raw.get("debug", False)),
-        save_config_snapshot=bool(raw.get("save_config_snapshot", False)),
         preprocessing=pre_cfg,
         proposals=proposal_cfg,
         birefnet=birefnet_cfg,

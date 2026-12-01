@@ -9,7 +9,7 @@ The TypeScript port mirrors this file function by function. It works on the expo
 
 `candidates()` reproduces the PostGIS nearest-photo query (kept as an inline SQL reference in
 tests/test_static_export.py, enabled with FLOCKFORM_PARITY_DB=1); feed its rows to
-`flockform.browser_recipe.build_recipe` (or `select_location_tags`) for the final pick.
+`flockform.synthesis.recipe.build_recipe` (or `select_location_tags`) for the final pick.
 """
 import math
 

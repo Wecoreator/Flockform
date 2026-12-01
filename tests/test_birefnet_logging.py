@@ -6,7 +6,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from flockform.birefnet import BiRefNetSegmenter, logger
+from flockform.ingestion.stages.birefnet import BiRefNetSegmenter, logger
 
 
 @pytest.mark.parametrize('debug', [False, True])

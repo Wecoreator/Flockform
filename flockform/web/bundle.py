@@ -4,12 +4,19 @@ from io import BytesIO
 from pathlib import Path
 import zipfile
 
-# Everything browser_synthesis imports. Keep this free of database, config, web and GPU code.
+# Everything synthesis.browser and synthesis.recipe import. Keep this free of database, config,
+# web, storage, ingestion and GPU code. Dotted paths relative to the `flockform` package; each
+# package's __init__ ships too, the top-level flockform/__init__.py is a stub.
 SYNTHESIS_MODULES = (
-    "browser_synthesis", "average_tag_weighted_graph", "average_tag_graph", "weighted_graph_core",
-    "weighted_graph_inputs", "skeleton", "tag_metrics",
-    "progress", "tag_mask_filter", "io_utils", "selection", "browser_recipe",
+    "synthesis.browser", "synthesis.recipe", "synthesis.selection", "synthesis.weighted_graph",
+    "synthesis.graph_core", "synthesis.graph_render", "synthesis.graph_inputs",
+    "masks.skeleton", "masks.metrics",
 )
+SYNTHESIS_PACKAGES = ("synthesis", "masks")
+
+
+def _path(module: str) -> str:
+    return module.replace(".", "/") + ".py"
 
 
 def build_code_bundle(src_dir: Path | None = None) -> tuple[bytes, str]:
@@ -18,8 +25,11 @@ def build_code_bundle(src_dir: Path | None = None) -> tuple[bytes, str]:
     out = BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         entries = [("flockform/__init__.py", b'"""Browser synthesis bundle."""\n')]
-        entries += [(f"flockform/{name}.py", (src_dir / f"{name}.py").read_bytes().replace(b"\r\n", b"\n"))
-                    for name in SYNTHESIS_MODULES]
+        entries += [(f"flockform/{package}/__init__.py",
+                     (src_dir / package / "__init__.py").read_bytes().replace(b"\r\n", b"\n"))
+                    for package in SYNTHESIS_PACKAGES]
+        entries += [(f"flockform/{_path(module)}", (src_dir / _path(module)).read_bytes().replace(b"\r\n", b"\n"))
+                    for module in SYNTHESIS_MODULES]
         for name, data in entries:
             info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))  # stable bytes -> stable digest
             info.compress_type = zipfile.ZIP_DEFLATED

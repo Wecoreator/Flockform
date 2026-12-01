@@ -130,8 +130,6 @@ def export(source, out: Path, config: dict, decimals: int | None = 4) -> dict:
     (out / "masks").mkdir(parents=True, exist_ok=True)
     for stale in (out / "masks").glob("*.json"):
         stale.unlink()
-    for stale in out.glob("code-*.zip"):
-        stale.unlink()
 
     rnd = (lambda v: round(v, decimals)) if decimals else (lambda v: v)
     photos, tags, row_of, tiles = [], [], {}, {}
@@ -153,6 +151,7 @@ def export(source, out: Path, config: dict, decimals: int | None = 4) -> dict:
                  for pid, idx, n, s, c in source.masks(ids)}
         shard_bytes += _dump(out / "masks" / f"{SHARD_ZOOM}-{x}-{y}.json", shard)
 
+    # Keep earlier bundles for cached configs and open tabs.
     code, digest = build_code_bundle()
     (out / f"code-{digest}.zip").write_bytes(code)
     config = {**config, "code_url": f"code-{digest}.zip",

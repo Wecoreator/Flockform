@@ -18,11 +18,11 @@ export const DATA_URL = `${import.meta.env?.BASE_URL ?? '/'}data/`;
 // ---- loading (cached, concurrent fetches deduplicated) -------------------------------------
 
 const files = new Map<string, Promise<unknown>>();
-function fetchJson<T>(path: string, base = DATA_URL): Promise<T> {
+function fetchJson<T>(path: string, base = DATA_URL, options?: RequestInit): Promise<T> {
   const key = base + path;
   let promise = files.get(key) as Promise<T> | undefined;
   if (!promise) {
-    promise = fetch(key).then((response) => {
+    promise = fetch(key, options).then((response) => {
       if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
       return response.json() as Promise<T>;
     });
@@ -32,7 +32,7 @@ function fetchJson<T>(path: string, base = DATA_URL): Promise<T> {
   return promise;
 }
 
-export const loadConfig = (base = DATA_URL) => fetchJson<Config>('config.json', base);
+export const loadConfig = (base = DATA_URL) => fetchJson<Config>('config.json', base, { cache: 'no-cache' });
 
 export function buildLoaded(index: Index): Loaded {
   const byPhoto: number[][] = index.photos.map(() => []);

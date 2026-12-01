@@ -150,7 +150,7 @@ def test_old_snapshot_settings_without_stroke_width_default_to_auto():
 
 
 def test_synthesis_version_was_bumped_for_the_rendering_change():
-    assert SYNTHESIS_VERSION == "web-weighted-graph-v4"
+    assert SYNTHESIS_VERSION == "web-weighted-graph-v5"
 
 
 def test_config_parses_stroke_width(tmp_path):

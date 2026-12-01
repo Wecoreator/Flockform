@@ -89,18 +89,18 @@ Python 3.12 or 3.13. `npm test` checks that the TypeScript selection code gives 
 results as the Python reference. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for linting,
 editing workflows and PyCharm notes.
 
-### d) Run the full pipeline (GPU and PostGIS)
+### d) Build your own data set (GPU and PostGIS)
 
-This builds your own data set from your own photos. In short:
+The GPU ingestion code is a library, not a command. Use `flockform.ingestion` as a library from
+your own worker, which feeds it photos and stores the results in PostgreSQL/PostGIS:
 
 ```bash
 pip install -e ".[ingestion]"
 cp .env.example .env                  # set DATABASE_URL (PostgreSQL with PostGIS)
-flockform-ingest --config flockform/config.yaml      # photos in data/images by default
 ```
 
-Details, including models, devices and Docker, are in [docs/INGESTION.md](docs/INGESTION.md)
-and [docs/DATABASE.md](docs/DATABASE.md).
+See [docs/INGESTION.md](docs/INGESTION.md) for the API and a usage example, and
+[docs/DATABASE.md](docs/DATABASE.md) for the schema and backups.
 
 ## Updating data and deploying
 
@@ -118,26 +118,22 @@ the full update loop are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ```
 flockform/              Python package
-  config.yaml             default configuration for every stage
-  ingestion*.py, pipeline.py, proposals.py, boxid.py, clip_*.py, segmentation.py,
-  birefnet.py, postprocessing_cleanup.py, normalization.py, skeleton.py, tag_*.py
-                          offline ingestion (needs the "ingestion" extra)
-  database.py, storage_schema.py, asset_storage.py
-                          PostgreSQL/PostGIS storage
-  selection.py, browser_recipe.py
-                          seeded selection and distance weights (also run in the browser)
-  browser_synthesis.py, average_tag_*graph.py, weighted_graph_*.py
-                          synthesis (also run in the browser)
-  web/                    static export, demo data, Python reference for the selection
-  deployment/             container entry points
+  __init__.py, config.py, config.yaml, environment.py
+                          shared configuration and the default pipeline config
+  ingestion/              GPU ingestion library (needs the "ingestion" extra)
+    stages/               preprocessing, proposals (GroundingDINO, CLIP), clip_gate,
+                          segmentation and birefnet (BiRefNet), cleanup, normalization,
+                          mask_filter, device selection
+  masks/                  skeleton and tag metrics (pure numpy/OpenCV, shared)
+  storage/                PostgreSQL/PostGIS: schema, extraction store, original assets, EXIF
+  synthesis/              location-weighted synthesis: service, CLI, graph code, browser recipe
+  web/                    static export, Pyodide code bundle, demo data
 web/                    website (Vite, React, MapLibre, TypeScript)
   src/data.ts             coverage grid and candidate selection
   src/synth/              Web Worker that runs the Python synthesis in Pyodide
   demo-data/              demo data so the site works without a database
 docs/                   documentation
 tests/                  pytest suite
-Dockerfile.ingestion, compose*.yaml, docker/
-                        optional container setup
 ```
 
 ## Privacy

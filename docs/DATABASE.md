@@ -1,21 +1,21 @@
 # Database guide
 
 Flockform stores originals and extraction results in PostgreSQL with the PostGIS extension.
-Ingestion writes to it; the static export reads from it. The website itself never connects
-to a database. See [INGESTION.md](INGESTION.md) for how data gets in and
-[DEPLOYMENT.md](DEPLOYMENT.md) for how it gets out.
+The ingestion library writes to it (through `ExtractionStore`, see [INGESTION.md](INGESTION.md)),
+and the static export reads from it. The website itself never connects to a database. See
+[DEPLOYMENT.md](DEPLOYMENT.md) for how the data gets to the site.
 
 ## Requirements
 
-- The Docker setup uses PostgreSQL 16 with PostGIS 3.5 (`postgis/postgis:16-3.5`). Other
-  versions are untested.
+- The reference setup is PostgreSQL 16 with PostGIS 3.5 (the `postgis/postgis:16-3.5` image).
+  Other versions are untested.
 - The **PostGIS server package must be installed once** for that PostgreSQL installation.
   The application then enables the extension in its database with
   `CREATE EXTENSION IF NOT EXISTS postgis`. This normally needs a database administrator;
   a restricted role can instead use a database where an administrator has already enabled
   it.
-- The connecting role needs `CREATEDB` if the database does not exist yet (the store
-  creates it when it is missing) and permission to create the tables below. The
+- If the database does not exist yet, the connecting role needs `CREATEDB`: the store creates
+  a missing database. The role also needs permission to create the tables below. The
   application never installs operating-system packages or touches other databases.
 
 ## Connecting
@@ -26,14 +26,19 @@ Set `DATABASE_URL` in the environment or in a `.env` file in the repository root
 DATABASE_URL=postgresql://graffiti_ingestion:CHANGE_ME@127.0.0.1:5432/graffiti_results
 ```
 
-When running Python directly on the host, use `127.0.0.1` and the published port. A host such
-as `db` resolves only inside the Docker network. Connection attempts time out after five
-seconds with a clear error.
+Connection attempts time out after five seconds with a clear error. Use the host and port the
+database server actually listens on.
 
-On first connection the store creates the schema (`flockform/storage_schema.py`) unless
-`DATABASE_SCHEMA_MANAGED=1` is set. In that mode it only checks that the tables and the
-PostGIS extension exist and refuses to start otherwise. The container setup uses this
-mode, with the schema created by the `init` service.
+Schema handling:
+
+- `ExtractionStore(dsn, initialize_schema=True)` connects, creates the database if it is
+  missing, enables PostGIS and creates the tables from `flockform/storage/schema.py`. Calling it
+  from a deployment step is the usual way to create the schema.
+- With `initialize_schema` unset, the store does the same unless `DATABASE_SCHEMA_MANAGED=1`
+  is set in the environment.
+- With `initialize_schema=False` (or `DATABASE_SCHEMA_MANAGED=1`) the store creates nothing. It
+  only checks that the extraction tables and the PostGIS extension exist and raises an error
+  otherwise.
 
 ## Tables
 
@@ -69,60 +74,58 @@ WHERE latitude BETWEEN 52.0 AND 53.0
   AND longitude BETWEEN 13.0 AND 14.0;
 ```
 
-## Roles and least privilege (container setup)
+## Roles and privileges
 
-`flockform/deployment/bootstrap.py` (the `init` service in `compose.yaml`) creates the schema
-and two login roles, `graffiti_ingestion` and `graffiti_synthesis`, from the passwords in
-`.env.docker`. It refuses to reuse privileged roles or weak and identical passwords.
+Flockform creates no login roles. Which roles connect, and what they may read or write, is
+decided by the project that deploys it.
 
-- `graffiti_ingestion` can read and write the storage tables.
-- `graffiti_synthesis` can read only a few columns: photo id, latitude, longitude and
-  location; extraction photo id and processing version; and, per tag, the normalized
-  and skeleton masks, stroke width, colour and usable flag. It cannot read originals, source
-  paths, extraction summaries or errors (the original filename column is readable for the
-  private command-line reports).
+- Ingestion needs read and write access to the tables above.
+- `flockform-export` reads only `graffiti_photos`, `current_extractions` and `graffiti_tags`
+  (positions, usable tags, normalized and skeleton masks, and colours). It never needs the
+  originals, so a read-only role is enough for the export and a good habit.
 
-The static export reads exactly those columns, so it can run with the `graffiti_synthesis`
-role. Using the read-only role for exports is a good habit, since the export machine never
-needs the originals.
+## Originals and other storage backends
 
-## Originals and future object storage
+`ExtractionStore.get_original(photo_id)` returns the verified original bytes. Each
+`original_assets` row names a backend:
 
-`ExtractionStore.get_original(photo_id)` returns the verified original bytes.
-`flockform/asset_storage.py` defines an `OriginalStorage` interface and an `AssetReference`
-(backend, content-addressed key, checksum, size, media type). PostgreSQL is the only
-adapter provided. Another backend, for example an object store, can be registered with
-`register_original_backend(...)`; photos and extractions reference the content hash, not a
-file path or bucket, and PostgreSQL-stored originals stay readable. A migration would copy
-each original to its `originals/<hash-prefix>/<hash>` key, verify checksum and size, and
-only then switch the row's backend and clear `original_bytes`. No such adapter or migration
-tool is included.
+- `postgres` (the default): the bytes are stored in the database.
+- `mapillary`: a reference only. `flockform/storage/mapillary_storage.py` re-downloads the
+  image from the Mapillary Graph API when it is needed, using `MAPILLARY_ACCESS_TOKEN` (or
+  `ACCESS_TOKEN`). The downloaded bytes are never written to disk by Flockform, and the
+  checksum must match the stored hash.
+
+`flockform/storage/asset_storage.py` defines an `OriginalStorage` interface and an
+`AssetReference` (backend, content-addressed key, checksum, size, media type). Another backend,
+for example an object store, can be registered with `register_original_backend(...)`; photos
+and extractions reference the content hash, not a file path or bucket. No object-store adapter
+or migration tool is included. A migration would copy each original to its
+`originals/<hash-prefix>/<hash>` key, verify checksum and size, and only then switch the row's
+backend and clear `original_bytes`.
 
 ## Backups
 
-Keep backups private: they contain the original photos. With the Docker setup:
+Keep backups private: they contain the original photos. Use PostgreSQL's own tools with the
+custom format:
 
 ```bash
-docker compose --env-file .env.docker exec db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f /tmp/graffiti.backup'
-docker compose --env-file .env.docker cp db:/tmp/graffiti.backup ./data/database_backups/graffiti.backup
+pg_dump -Fc -f graffiti.backup "$DATABASE_URL"            # Linux/macOS
+pg_dump -Fc -f graffiti.backup $env:DATABASE_URL          # PowerShell
 ```
 
-Do not redirect `pg_dump` output with `>` in Windows PowerShell; it can corrupt binary
-output. Keep dated copies and test restoring into a **separate** database. Back up
-`.env.docker` as well; the role passwords are only applied to a fresh data volume.
-
-Restoring into a new database inside the container (never overwrite a database you want to
-keep, and use compatible PostgreSQL and PostGIS versions):
+Write the dump to a file with `-f` rather than redirecting standard output with `>`; redirected
+binary output can be corrupted on Windows. Keep dated copies, and test a restore into a
+**separate** database:
 
 ```bash
-docker compose --env-file .env.docker cp ./data/database_backups/graffiti.backup db:/tmp/restore.backup
-docker compose --env-file .env.docker exec db sh -c 'createdb -U "$POSTGRES_USER" graffiti_restored'
-docker compose --env-file .env.docker exec db sh -c 'pg_restore --single-transaction --exit-on-error --no-owner --no-privileges -U "$POSTGRES_USER" -d graffiti_restored /tmp/restore.backup'
+createdb -h 127.0.0.1 -p 5432 -U USER graffiti_restored    # same server and role as DATABASE_URL
+pg_restore --single-transaction --exit-on-error --no-owner --no-privileges \
+  -d "postgresql://USER:PASSWORD@127.0.0.1:5432/graffiti_restored" graffiti.backup
 ```
 
-Then set `POSTGRES_DB=graffiti_restored` in `.env.docker` and run
-`docker compose --env-file .env.docker run --rm --no-deps init` so the roles and grants
-exist for the new database.
+Never restore over a database you want to keep. Use a PostgreSQL and PostGIS version compatible
+with the one that wrote the dump. Keep the `DATABASE_URL` secret with the backups, because it
+holds the credentials.
 
 ## Tests against a real database
 

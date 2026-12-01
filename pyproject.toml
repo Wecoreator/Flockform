@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Average graffiti tags computed from geotagged photos: GPU ingestion worker library, synthesis CLI and a static website."
 readme = "README.md"
 license = "MIT"
-authors = [{ name = "Paul Ammann" }]
+authors = [{ name = "Paul J. L. Ammann" }]
 requires-python = ">=3.12,<3.14"
 # Base install = synthesis and static export (no GPU stack).
 dependencies = [

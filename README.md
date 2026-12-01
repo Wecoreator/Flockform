@@ -164,5 +164,5 @@ MapLibre GL JS and Pyodide, and uses the models GroundingDINO (tiny), CLIP ViT-B
 BiRefNet. Licences and versions are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Flockform is by Paul Ammann. To cite it, see [CITATION.cff](CITATION.cff). Changes are
+Flockform is by Paul J. L. Ammann. To cite it, see [CITATION.cff](CITATION.cff). Changes are
 recorded in [CHANGELOG.md](CHANGELOG.md).

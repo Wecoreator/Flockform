@@ -5,7 +5,7 @@ abstract: "Location-weighted average graffiti tags computed from geotagged photo
 type: software
 authors:
   - family-names: "Ammann"
-    given-names: "Paul"
+    given-names: "Paul J. L."
     orcid: "https://orcid.org/0009-0005-9326-755X"
 version: "0.1.0"
 date-released: "2026-12-01"

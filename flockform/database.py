@@ -136,7 +136,7 @@ class ExtractionStore:
             ) from exc
         try:
             if not allow_legacy and self.conn.execute("SELECT to_regclass('processed_images')").fetchone()[0]:
-                raise RuntimeError("Legacy storage detected. Back up PostgreSQL, then run python -m src.migrate_storage --drop-legacy --confirm-backup")
+                raise RuntimeError("Legacy storage detected. Back up PostgreSQL, then run python -m flockform.migrate_storage --drop-legacy --confirm-backup")
             logger.info("Connected to PostgreSQL; checking extraction tables")
             if initialize_schema:
                 with self.conn.transaction():

@@ -2,7 +2,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from src.web.schema import SCHEMA_SQL, ensure_web_schema
+from flockform.web.schema import SCHEMA_SQL, ensure_web_schema
 
 
 def test_existing_tables_do_not_trigger_ddl():

@@ -4,8 +4,8 @@ import os
 import psycopg
 from psycopg import sql
 
-from src.storage_schema import SCHEMA_SQL as EXTRACTION_SQL
-from src.web.schema import SCHEMA_SQL as WEB_SQL
+from flockform.storage_schema import SCHEMA_SQL as EXTRACTION_SQL
+from flockform.web.schema import SCHEMA_SQL as WEB_SQL
 
 RUNTIME_ROLES = ("graffiti_ingestion", "graffiti_web", "graffiti_synthesis")
 STORAGE_TABLES = ("original_assets", "graffiti_photos", "photo_sources",

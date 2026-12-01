@@ -25,7 +25,7 @@ pip install -r requirements-synthesis.txt
 
 `requirements.txt` still installs everything for development or the compatibility
 command. Synthesis does not import PyTorch, Transformers, the detector, or the
-segmenter. Both workers currently use `src/config.yaml`; ingestion uses the
+segmenter. Both workers currently use `flockform/config.yaml`; ingestion uses the
 extraction sections and synthesis uses `average_tag_weighted_graph` and output
 settings. Keeping this shared format preserves existing extraction fingerprints.
 
@@ -40,20 +40,20 @@ change database permissions or migrate existing data.
 Scan the configured input directory, **without synthesis**:
 
 ```powershell
-python -m src.ingestion_worker --config src/config.yaml
+python -m flockform.ingestion_worker --config flockform/config.yaml
 ```
 
 The final stdout JSON contains `photo_ids`, which can be submitted to synthesis.
 Alternatively, pass explicit image paths:
 
 ```powershell
-python -m src.ingestion_worker --config src/config.yaml "data/images/photo.jpg"
+python -m flockform.ingestion_worker --config flockform/config.yaml "data/images/photo.jpg"
 ```
 
 For persistent upload processing:
 
 ```powershell
-python -m src.ingestion_worker --config src/config.yaml --stdin-images
+python -m flockform.ingestion_worker --config flockform/config.yaml --stdin-images
 ```
 
 Supply one image path per stdin line. Paths belong to the ingestion machine;
@@ -75,13 +75,13 @@ hand off through PostgreSQL.
 Generate from the nearest usable stored tags:
 
 ```powershell
-python -m src.synthesis_worker --config src/config.yaml --latitude 52.52 --longitude 13.40
+python -m flockform.synthesis_worker --config flockform/config.yaml --latitude 52.52 --longitude 13.40
 ```
 
 Generate from the photo IDs returned by an ingestion batch:
 
 ```powershell
-python -m src.synthesis_worker --config src/config.yaml --photo-ids 42 43 44
+python -m flockform.synthesis_worker --config flockform/config.yaml --photo-ids 42 43 44
 ```
 
 Neither command runs inference. Batch synthesis preserves its existing minimum
@@ -92,7 +92,7 @@ Minimal output remains `average_tag_weighted_graph/final_average_tag.png`.
 For a persistent synthesis worker:
 
 ```powershell
-python -m src.synthesis_worker --config src/config.yaml --stdin-jobs
+python -m flockform.synthesis_worker --config flockform/config.yaml --stdin-jobs
 ```
 
 Supply one JSON object per line, using exactly one selection mode:
@@ -110,14 +110,14 @@ available. Finished extractions are committed before ingestion returns success.
 
 ## Python services and compatibility
 
-- `src.ingestion.IngestionService`: `ingest_image(...)` returns a JSON-compatible
+- `flockform.ingestion.IngestionService`: `ingest_image(...)` returns a JSON-compatible
   extraction result; `run()` returns the batch's photo IDs. No synthesis methods.
-- `src.synthesis.SynthesisService`: `run_at_location(...)`,
+- `flockform.synthesis.SynthesisService`: `run_at_location(...)`,
   `run_for_photos(...)`, and `run_from_local_masks(...)` for existing debug masks.
   Use `from_environment(cfg, run_root)` for a database-backed service.
 - Service callers own connection lifetime; worker entry points close their
   database connections on shutdown.
-- `python -m src.main --config src/config.yaml` remains a compatibility command
+- `python -m flockform.main --config flockform/config.yaml` remains a compatibility command
   that explicitly orchestrates ingestion followed by synthesis.
 - Its existing `--stdin-images` and location flags continue working. Location
   mode now uses synthesis directly, without importing ingestion.

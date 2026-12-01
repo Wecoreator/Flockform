@@ -4,7 +4,7 @@ Existing CLI device/storage defaults are unchanged: DINO/CLIP run on CPU, origin
 PostgreSQL, and existing segmentation/cleanup/normalization/skeleton quality rules
 remain authoritative. The optional public package is installed with `pip install .`.
 
-`avggraffiti.reference.ReferencePipeline(config_yaml, device, lookup)` delegates to
+`flockform.reference.ReferencePipeline(config_yaml, device, lookup)` delegates to
 `IngestionService`. It keeps model instances alive and defers persistence to its
 caller, returning masks, extraction summaries and JPEG detection crops. The caller
 must fence its durable job lease and use `ExtractionStore.from_connection(conn)`
@@ -114,7 +114,7 @@ dedup remain. Existing saved recipe fingerprints are not migrated or bypassed.
 
 ## Pre-BiRefNet semantic CLIP gate
 
-Full ingestion now enables `clip_gate.enabled: true`. `src/clip_gate.py` reuses
+Full ingestion now enables `clip_gate.enabled: true`. `flockform/clip_gate.py` reuses
 the detector's existing CLIP model/processor/device (or loads one if the earlier
 proposal CLIP filter is disabled). It batches the same padded RGB crops BiRefNet
 would receive, including native pixels in native mode, and letterboxes them so
@@ -124,7 +124,7 @@ Defaults reproduce the tested recipe: positive cosine >=0.20, strongest-negative
 margin >=0.02, street/bicycle-track negative, and a blank-wall margin exception.
 That exception does not bypass the positive similarity floor. No masked-foreground
 gate was added. `clip_gate.additional_negative_texts` accepts extra negative
-prompts; the shared base prompts live in `src/clip_gate_config.py`.
+prompts; the shared base prompts live in `flockform/clip_gate_config.py`.
 
 Rejected crops never call BiRefNet, including fallback passes. Detection crops
 and original crop indices are preserved; rejected crops do not produce masks.

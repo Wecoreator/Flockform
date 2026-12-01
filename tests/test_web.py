@@ -11,16 +11,16 @@ pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
-from src.config import AverageTagWeightedGraphConfig
-from src.database import NearbyMask
-from src.web.api import create_app
-from src.web.cache import make_recipe
-from src.web import tokens
-from src.web.bundle import SYNTHESIS_MODULES, build_code_bundle
-from src.web.repository import GenerationRepository
-from src.web.result_png import InvalidResult, check_plausible, expectation_from_snapshot, normalize_result_png
-from src.web.settings import WebSettings
-from src.web.sources import (WebSources, coverage_grid, project, MERCATOR_HALF_WORLD,
+from flockform.config import AverageTagWeightedGraphConfig
+from flockform.database import NearbyMask
+from flockform.web.api import create_app
+from flockform.web.cache import make_recipe
+from flockform.web import tokens
+from flockform.web.bundle import SYNTHESIS_MODULES, build_code_bundle
+from flockform.web.repository import GenerationRepository
+from flockform.web.result_png import InvalidResult, check_plausible, expectation_from_snapshot, normalize_result_png
+from flockform.web.settings import WebSettings
+from flockform.web.sources import (WebSources, coverage_grid, project, MERCATOR_HALF_WORLD,
                              MERCATOR_MAX_LATITUDE, snap_selection_point)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,9 +36,9 @@ def test_production_requires_explicit_secret_and_https_map():
 def test_startup_surfaces_tls_error_without_pool_retry():
     import psycopg
 
-    settings = WebSettings("postgresql://unused/test", config_path=ROOT / "src/config.yaml")
-    with patch("src.web.api.ConnectionPool") as factory, \
-            patch("src.web.api.psycopg.connect", side_effect=psycopg.OperationalError("root.crt does not exist")):
+    settings = WebSettings("postgresql://unused/test", config_path=ROOT / "flockform/config.yaml")
+    with patch("flockform.web.api.ConnectionPool") as factory, \
+            patch("flockform.web.api.psycopg.connect", side_effect=psycopg.OperationalError("root.crt does not exist")):
         pool = factory.return_value
         app = create_app(settings)
         with pytest.raises(psycopg.OperationalError, match="root.crt"):
@@ -49,8 +49,8 @@ def test_startup_surfaces_tls_error_without_pool_retry():
 
 
 def test_startup_opens_pool_after_successful_connection_check():
-    settings = WebSettings("postgresql://unused/test", config_path=ROOT / "src/config.yaml")
-    with patch("src.web.api.ConnectionPool") as factory, patch("src.web.api.psycopg.connect") as connect:
+    settings = WebSettings("postgresql://unused/test", config_path=ROOT / "flockform/config.yaml")
+    with patch("flockform.web.api.ConnectionPool") as factory, patch("flockform.web.api.psycopg.connect") as connect:
         pool = factory.return_value
         app = create_app(settings)
         with TestClient(app):
@@ -128,9 +128,9 @@ def client(tmp_path):
     pool = Mock()
     pool.connection.return_value.__enter__ = Mock(return_value=Mock())
     pool.connection.return_value.__exit__ = Mock(return_value=False)
-    settings = WebSettings("postgresql://unused/test", config_path=ROOT / "src/config.yaml",
+    settings = WebSettings("postgresql://unused/test", config_path=ROOT / "flockform/config.yaml",
                            frontend_dir=tmp_path)
-    with patch("src.web.api.GenerationRepository") as factory:
+    with patch("flockform.web.api.GenerationRepository") as factory:
         repo = factory.return_value
         repo.admit.return_value = True
         repo.find.return_value = None
@@ -156,7 +156,7 @@ def test_rejects_invalid_and_source_selection_requests(client, body):
 def test_needs_compute_without_snapshot_has_no_masks_or_token(client):
     http, repo = client
     with (patch.object(WebSources, "nearby", return_value=[row(1), row(2), row(3)]),
-          patch("src.web.api.recipe_snapshot") as build_snapshot):
+          patch("flockform.web.api.recipe_snapshot") as build_snapshot):
         result = http.post("/api/generations", json={"latitude": 52, "longitude": 13, "sample_count": 3})
     build_snapshot.assert_not_called()
     assert result.status_code == 200
@@ -194,7 +194,7 @@ def test_cached_generation_returns_200(client):
     http, repo = client
     repo.find.return_value = GenerationRepository.public((uuid4(), "succeeded", {"tag_count": 3}))
     with (patch.object(WebSources, "nearby", return_value=[row(1), row(2), row(3)]),
-          patch("src.web.api.recipe_snapshot") as build_snapshot):
+          patch("flockform.web.api.recipe_snapshot") as build_snapshot):
         response = http.post("/api/generations", json={"latitude": 52, "longitude": 13, "sample_count": 3,
                                                          "include_snapshot": True})
     build_snapshot.assert_not_called()
@@ -310,7 +310,7 @@ def test_built_map_worker_is_published_with_javascript_mime():
     workers = list((frontend / "assets").glob("maplibre-gl-worker-*.js"))
     assert workers, "MapLibre's worker must be emitted by Vite, not assumed to exist next to the app bundle"
     pool = Mock()
-    settings = WebSettings("postgresql://unused/test", config_path=ROOT / "src/config.yaml",
+    settings = WebSettings("postgresql://unused/test", config_path=ROOT / "flockform/config.yaml",
                            frontend_dir=frontend)
     with TestClient(create_app(settings, pool=pool)) as http:
         html = http.get("/").text
@@ -490,8 +490,8 @@ def test_code_bundle_is_deterministic_and_complete():
     data, digest = build_code_bundle()
     assert (data, digest) == build_code_bundle()
     names = set(zipfile.ZipFile(BytesIO(data)).namelist())
-    assert "src/__init__.py" in names
-    assert {f"src/{m}.py" for m in SYNTHESIS_MODULES} <= names
+    assert "flockform/__init__.py" in names
+    assert {f"flockform/{m}.py" for m in SYNTHESIS_MODULES} <= names
 
 
 def test_code_bundle_is_served_only_for_current_digest(client):
@@ -508,7 +508,7 @@ def test_browser_render_png_produces_512_png():
     import cv2
     import numpy as np
     from PIL import Image
-    from src.browser_synthesis import render_png
+    from flockform.browser_synthesis import render_png
     image = np.zeros((512, 512), dtype=np.uint8)
     cv2.line(image, (60, 100), (420, 400), 255, 8)
     ok, encoded = cv2.imencode(".png", image)
@@ -545,7 +545,7 @@ def test_settings_reject_non_positive_or_non_finite_cache_days(days):
 @pytest.mark.parametrize("value, expected", [("0.5", 0.5), ("never", None), ("", 7)])
 def test_from_environment_honours_web_cache_days(monkeypatch, value, expected):
     # The project .env must not be read: it could hold real secrets and override the test values.
-    monkeypatch.setattr("src.environment.load_project_environment", lambda *a, **k: False)
+    monkeypatch.setattr("flockform.environment.load_project_environment", lambda *a, **k: False)
     monkeypatch.setenv("DATABASE_URL", "postgresql://user:pw@localhost/test")
     monkeypatch.setenv("WEB_CACHE_DAYS", value)
     assert WebSettings.from_environment().cache_days == expected
@@ -553,9 +553,9 @@ def test_from_environment_honours_web_cache_days(monkeypatch, value, expected):
 
 def test_config_reports_null_cache_days_when_results_never_expire(tmp_path):
     pool = Mock()
-    settings = WebSettings("postgresql://unused/test", config_path=ROOT / "src/config.yaml",
+    settings = WebSettings("postgresql://unused/test", config_path=ROOT / "flockform/config.yaml",
                            frontend_dir=tmp_path, cache_days=None)
-    with patch("src.web.api.GenerationRepository"):
+    with patch("flockform.web.api.GenerationRepository"):
         with TestClient(create_app(settings, pool=pool)) as http:
             assert http.get("/api/config").json()["cache_days"] is None
 
@@ -611,7 +611,7 @@ def test_check_plausible_accepts_genuine_render():
     from io import BytesIO
     import numpy as np
     from PIL import Image
-    from src.browser_synthesis import render_png
+    from flockform.browser_synthesis import render_png
     snapshot = synthetic_snapshot()
     png = render_png(snapshot, lambda stage, fraction=0.0: None)
     check_plausible(np.asarray(Image.open(BytesIO(png)).convert("RGB")), expectation_from_snapshot(snapshot))

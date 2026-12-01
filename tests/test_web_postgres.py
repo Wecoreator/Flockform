@@ -8,9 +8,9 @@ import psycopg
 from psycopg import sql
 from psycopg_pool import ConnectionPool
 
-from src.web.repository import GenerationRepository
-from src.web.schema import SCHEMA_SQL
-from src.web.settings import WebSettings
+from flockform.web.repository import GenerationRepository
+from flockform.web.schema import SCHEMA_SQL
+from flockform.web.settings import WebSettings
 
 
 @pytest.fixture

@@ -455,8 +455,8 @@ def load_pipeline_config(config_path: Path, *, environment_overrides: bool = Tru
     cfg = PipelineConfig(
         clip_gate=GateConfig(**{**asdict(default_clip_gate_config()),
                                **(raw.get('clip_gate', {}) or {})}),
-        in_dir=_resolve_path(base_dir, str(raw.get("in_dir", "../src/data/images"))),
-        runs_root=_resolve_path(base_dir, str(raw.get("runs_root", "../src/runs_v2"))),
+        in_dir=_resolve_path(base_dir, str(raw.get("in_dir", "../data/images"))),
+        runs_root=_resolve_path(base_dir, str(raw.get("runs_root", "../runs"))),
         run_name=raw.get("run_name"),
         debug=bool(raw.get("debug", False)),
         save_config_snapshot=bool(raw.get("save_config_snapshot", False)),

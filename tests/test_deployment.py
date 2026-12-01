@@ -9,10 +9,10 @@ from urllib.parse import unquote, urlsplit
 import pytest
 import yaml
 
-from src.config import load_pipeline_config
-from src.database import ExtractionStore, processing_version
-from src.deployment.bootstrap import initialize
-from src.deployment.run import database_url, main
+from flockform.config import load_pipeline_config
+from flockform.database import ExtractionStore, processing_version
+from flockform.deployment.bootstrap import initialize
+from flockform.deployment.run import database_url, main
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,7 +46,7 @@ def test_bad_connection_environment_is_rejected(change):
 
 def test_container_exec_preserves_arguments_and_never_prints_secrets(capsys):
     import os
-    args = ["python", "-m", "src.ingestion_worker", "/app/data/images/one photo.jpg"]
+    args = ["python", "-m", "flockform.ingestion_worker", "/app/data/images/one photo.jpg"]
     with patch.dict(os.environ, pg_environment(), clear=True), patch("os.execvp") as execute:
         main(args)
         execute.assert_called_once_with("python", args)
@@ -60,7 +60,7 @@ def test_managed_store_never_creates_database_or_schema():
     conn.execute.side_effect = [Mock(fetchone=Mock(return_value=(None,))),
                                 Mock(fetchone=Mock(return_value=(True,)))]
     with patch.dict("os.environ", {"DATABASE_SCHEMA_MANAGED": "1"}):
-        with patch("src.database.psycopg.connect", return_value=conn) as connect:
+        with patch("flockform.database.psycopg.connect", return_value=conn) as connect:
             with patch.object(ExtractionStore, "_connect_or_create") as create:
                 with patch.object(ExtractionStore, "_ensure_schema") as ensure:
                     store = ExtractionStore("postgresql://unused/test")
@@ -74,7 +74,7 @@ def test_missing_managed_schema_closes_connection():
     conn = Mock()
     conn.execute.side_effect = [Mock(fetchone=Mock(return_value=(None,))),
                                 Mock(fetchone=Mock(return_value=(False,)))]
-    with patch("src.database.psycopg.connect", return_value=conn):
+    with patch("flockform.database.psycopg.connect", return_value=conn):
         with pytest.raises(RuntimeError, match="init service"):
             ExtractionStore("postgresql://unused/test", initialize_schema=False)
     conn.close.assert_called_once()
@@ -82,9 +82,9 @@ def test_missing_managed_schema_closes_connection():
 
 def test_container_device_override_does_not_change_extraction_fingerprint():
     with patch.dict("os.environ", {"BIREFNET_DEVICE": "cpu"}):
-        cpu, _ = load_pipeline_config(ROOT / "src/config.yaml")
+        cpu, _ = load_pipeline_config(ROOT / "flockform/config.yaml")
     with patch.dict("os.environ", {"BIREFNET_DEVICE": "cuda"}):
-        gpu, _ = load_pipeline_config(ROOT / "src/config.yaml")
+        gpu, _ = load_pipeline_config(ROOT / "flockform/config.yaml")
     assert cpu.birefnet.device == "cpu" and gpu.birefnet.device == "cuda"
     assert processing_version(cpu) == processing_version(gpu)
 

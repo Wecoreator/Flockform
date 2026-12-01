@@ -12,16 +12,16 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from src.artifacts import RunArtifactWriter
-from src.asset_storage import AssetReference, PostgresOriginalStorage, verify_original
-from src.config import load_pipeline_config
-from src.database import ExtractionStore, StoredMask, _png, processing_version, select_location_tags
-from src.pipeline import GraffitiPipelineV2
-from src.storage_schema import SCHEMA_SQL
+from flockform.artifacts import RunArtifactWriter
+from flockform.asset_storage import AssetReference, PostgresOriginalStorage, verify_original
+from flockform.config import load_pipeline_config
+from flockform.database import ExtractionStore, StoredMask, _png, processing_version, select_location_tags
+from flockform.pipeline import GraffitiPipelineV2
+from flockform.storage_schema import SCHEMA_SQL
 
 
 def config():
-    return load_pipeline_config(Path(__file__).resolve().parents[1] / "src/config.yaml")[0]
+    return load_pipeline_config(Path(__file__).resolve().parents[1] / "flockform/config.yaml")[0]
 
 
 def test_schema_automatically_enables_postgis_in_new_databases():
@@ -59,7 +59,7 @@ def test_minimal_cache_hit_does_not_restore_or_initialize_models(tmp_path):
     image = tmp_path / "image.jpg"
     Image.fromarray(np.zeros((10, 10, 3), np.uint8)).save(image)
     with patch.dict("os.environ", {"DATABASE_URL": "postgresql://localhost/test"}):
-        with patch("src.database.ExtractionStore") as store_class:
+        with patch("flockform.database.ExtractionStore") as store_class:
             store = store_class.return_value
             store.load.return_value = ({"tag_count": 0, "tags": []}, [])
             store.has_extraction.return_value = True
@@ -81,7 +81,7 @@ def test_inference_failure_records_error_without_local_files(tmp_path):
     image = tmp_path / "image.jpg"
     Image.fromarray(np.zeros((10, 10, 3), np.uint8)).save(image)
     with patch.dict("os.environ", {"DATABASE_URL": "postgresql://localhost/test"}):
-        with patch("src.database.ExtractionStore") as store_class:
+        with patch("flockform.database.ExtractionStore") as store_class:
             store = store_class.return_value
             store.load.return_value = None
             store.has_extraction.return_value = False
@@ -98,8 +98,8 @@ def test_inference_failure_records_error_without_local_files(tmp_path):
 
 def test_minimal_fresh_ingestion_keeps_training_metadata_without_outputs(tmp_path):
     import cv2
-    from src.normalization import NormalizationStage
-    from src.skeleton import SkeletonizationStage
+    from flockform.normalization import NormalizationStage
+    from flockform.skeleton import SkeletonizationStage
 
     image = tmp_path / "image.png"
     rgb = np.full((64, 64, 3), 128, np.uint8)
@@ -109,7 +109,7 @@ def test_minimal_fresh_ingestion_keeps_training_metadata_without_outputs(tmp_pat
     crop = SimpleNamespace(index=0, box_xyxy=[0., 0., 64., 64.], crop_rgb=rgb,
                            mask_u8=source_mask, prob_map=source_mask.astype(np.float32) / 255.)
     with patch.dict("os.environ", {"DATABASE_URL": "postgresql://localhost/test"}):
-        with patch("src.database.ExtractionStore") as store_class:
+        with patch("flockform.database.ExtractionStore") as store_class:
             store = store_class.return_value
             store.has_extraction.return_value = False
             store.photo_id.return_value = 42
@@ -126,7 +126,7 @@ def test_minimal_fresh_ingestion_keeps_training_metadata_without_outputs(tmp_pat
             pipeline.cleanup_stage.run_mask.return_value = (source_mask, {"changed": False})
             pipeline.normalization_stage = NormalizationStage(writer.cfg.normalization)
             pipeline.skeleton_stage = SkeletonizationStage()
-            with patch("src.ingestion.evaluate_tag_mask_quality", return_value={"rejected": False}):
+            with patch("flockform.ingestion.evaluate_tag_mask_quality", return_value={"rejected": False}):
                 assert pipeline.process_image(image) is None
             summary = store.save.call_args.args[4]
             masks = store.save.call_args.args[5]
@@ -158,7 +158,7 @@ def test_fingerprint_ignores_outputs_but_tracks_models_and_algorithms():
     changed = replace(cfg, proposals=replace(cfg.proposals, gdino_revision="a" * 40))
     assert processing_version(cfg) != processing_version(changed)
     baseline = processing_version(cfg)
-    with patch("src.database.EXTRACTION_ALGORITHM_VERSION", "new-algorithm"):
+    with patch("flockform.database.EXTRACTION_ALGORITHM_VERSION", "new-algorithm"):
         assert processing_version(cfg) != baseline
 
 
@@ -229,12 +229,12 @@ def test_batch_synthesis_reads_database_without_local_mask_scan(tmp_path):
     cfg = config()
     writer = RunArtifactWriter(cfg, tmp_path / "run")
     with patch.dict("os.environ", {"DATABASE_URL": "postgresql://localhost/test"}):
-        with patch("src.database.ExtractionStore"):
+        with patch("flockform.database.ExtractionStore"):
             pipeline = GraffitiPipelineV2(cfg, writer.run_root, writer)
     pipeline.photo_ids = [1, 2, 3]
-    with patch("src.weighted_graph_inputs.local_graph_inputs") as local:
-        with patch("src.weighted_graph_inputs.nearby_graph_inputs", return_value=([{"edges": []}] * 3, [])):
-            with patch("src.average_tag_weighted_graph.synthesize_weighted_graph", return_value={"outputs": {"final_rendered_average_tag": "final.png"}}) as synth:
+    with patch("flockform.weighted_graph_inputs.local_graph_inputs") as local:
+        with patch("flockform.weighted_graph_inputs.nearby_graph_inputs", return_value=([{"edges": []}] * 3, [])):
+            with patch("flockform.average_tag_weighted_graph.synthesize_weighted_graph", return_value={"outputs": {"final_rendered_average_tag": "final.png"}}) as synth:
                 pipeline._run_average_tag_weighted_graph()
     local.assert_not_called()
     pipeline.store.masks_for_photos.assert_called_once_with([1, 2, 3], cfg.average_tag_weighted_graph.sample_count, cfg.average_tag_weighted_graph.selection_seed)

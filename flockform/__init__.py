@@ -1,8 +1,14 @@
-"""Refactored v2 graffiti pipeline package."""
+"""Flockform: location-weighted average graffiti tags."""
 
 from .config import PipelineConfig, load_pipeline_config
 
-__all__ = ["GraffitiPipelineV2", "IngestionService", "SynthesisService", "PipelineConfig", "load_pipeline_config"]
+__all__ = ["config_path", "GraffitiPipelineV2", "IngestionService", "SynthesisService", "PipelineConfig", "load_pipeline_config"]
+
+
+def config_path():
+    """Path of the packaged default pipeline configuration."""
+    from importlib.resources import files
+    return files("flockform").joinpath("config.yaml")
 
 
 def __getattr__(name):

@@ -151,12 +151,15 @@ def export(source, out: Path, config: dict, decimals: int | None = 4) -> dict:
                  for pid, idx, n, s, c in source.masks(ids)}
         shard_bytes += _dump(out / "masks" / f"{SHARD_ZOOM}-{x}-{y}.json", shard)
 
-    # Keep earlier bundles for cached configs and open tabs.
     code, digest = build_code_bundle()
-    (out / f"code-{digest}.zip").write_bytes(code)
-    config = {**config, "code_url": f"code-{digest}.zip",
+    bundle = out / f"code-{digest}.zip"
+    bundle.write_bytes(code)
+    config = {**config, "code_url": bundle.name,
               "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     sizes["config.json"] = _dump(out / "config.json", config)
+    for stale in out.glob("code-*.zip"):
+        if stale != bundle:
+            stale.unlink()
     print(f"photos={len(photos)} tags={len(tags)} shards={len(tiles)}")
     print(f"index.json {sizes['index.json']:,} B; masks {shard_bytes:,} B in {len(tiles)} files; "
           f"code zip {len(code):,} B; config {sizes['config.json']:,} B")

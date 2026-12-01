@@ -78,15 +78,14 @@ def test_tile_formula_and_shards(demo):
         assert base64.b64decode(entry["n"])[:4] == PNG_MAGIC and len(entry["c"]) == 3
 
 
-def test_export_replaces_stale_masks_and_preserves_cached_bundle_urls(tmp_path):
+def test_export_replaces_stale_masks_and_bundles(tmp_path):
     (tmp_path / "masks").mkdir()
     (tmp_path / "masks" / "10-1-1.json").write_text("{}")
     (tmp_path / "code-old.zip").write_bytes(b"x")
     _, config = _settings()
     updated = export_static.export(DemoSource(), tmp_path, config)
     assert not (tmp_path / "masks" / "10-1-1.json").exists()
-    assert (tmp_path / "code-old.zip").read_bytes() == b"x"
-    assert (tmp_path / updated["code_url"]).is_file()
+    assert list(tmp_path.glob("code-*.zip")) == [tmp_path / updated["code_url"]]
 
 
 def _reference_snapshot(rows: list[NearbyMask], cfg) -> dict:

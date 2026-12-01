@@ -1,8 +1,7 @@
+# Debug writes per-image diagnostic files below runs_root/<run_name>/results.
 debug: false
-save_config_snapshot: false
 
 # Relative paths resolve from this file's folder (flockform/).
-in_dir: "../data/images"
 runs_root: "../runs"
 run_name:
 
@@ -21,6 +20,8 @@ preprocessing:
   denoise_strength: 7
 
 proposals:
+  # "auto" = CUDA when available, else CPU. "cpu", "cuda" or "cuda:N" are strict (no fallback).
+  device: "auto"
   text_prompt: "graffiti. graffiti tag."
   box_threshold: 0.20
   text_threshold: 0.20
@@ -70,7 +71,7 @@ proposals:
 birefnet:
   model_id: "ZhengPeng7/BiRefNet"
   model_revision: "e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4"
-  device: "cuda"
+  device: "auto"   # same semantics as proposals.device
   threshold: 0.50
   inference_base_size: 1024
   inference_higher_size: 1280
@@ -158,7 +159,6 @@ average_tag_weighted_graph:
   enabled: true
   sample_count: 50
   canvas_size: 512
-  pattern: "*__05_tag_normalized_mask.png"
   out_dir_name: "average_tag_weighted_graph"
   selection_seed: 17
   # Geolocation weights = floor + (1-floor)*exp(-distance_km/scale).
@@ -170,6 +170,9 @@ average_tag_weighted_graph:
   min_detached_length_px: 90
   max_components: 8
   detached_clearance_px: 6
+  # Rendered stroke width in canvas pixels: "auto" measures the selected tags and uses their
+  # location-weighted median; an integer in [2, 24] forces a width.
+  stroke_width: auto
 clip_gate:
   enabled: true  # Set false to bypass only the extra pre-BiRefNet gate.
   minimum_similarity: 0.20

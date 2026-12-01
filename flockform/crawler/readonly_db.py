@@ -1,6 +1,6 @@
 """Read-only PostgreSQL connections for laptop monitors.
 
-Shared by ``watch_progress.py`` and the ``graffiti monitor`` terminal UI. The
+Shared by the ``graffiti monitor`` terminal UI. The
 connection is forced read-only server-side and statements are time-bounded, so
 a monitor can never modify queues or hold long locks on the production database.
 """

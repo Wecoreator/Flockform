@@ -1,7 +1,7 @@
 # Optional NVIDIA/WSL2 override. Only ingestion requests a GPU.
 services:
   ingestion:
-    image: avggraffiti-ingestion:cuda
+    image: flockform-ingestion:cuda
     build:
       args:
         PYTORCH_INDEX: https://download.pytorch.org/whl/cu126

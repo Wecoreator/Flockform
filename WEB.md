@@ -54,7 +54,7 @@ already exist; web startup never creates databases, enables PostGIS, or initiali
 ingestion tables.
 
 ```powershell
-python -m src.web.migrate
+python -m flockform.web.migrate
 ```
 
 ### Remote database TLS
@@ -92,7 +92,7 @@ jsDelivr into `web/public/pyodide` (gitignored) so the site serves them itself.
 From the repository root, start the API:
 
 ```powershell
-uvicorn src.web.api:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
+uvicorn flockform.web.api:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 Open http://127.0.0.1:8000. For frontend development, `npm run dev` in `web/`

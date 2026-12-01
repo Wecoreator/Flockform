@@ -7,14 +7,14 @@ automatically import or replace an existing database. Container runtime roles us
 not by ingestion or synthesis startup.
 
 The ingestion and synthesis workers now have independent entry points and
-dependency sets; see [WORKERS.md](WORKERS.md). `src.main` remains the combined
+dependency sets; see [WORKERS.md](WORKERS.md). `flockform.main` remains the combined
 compatibility command. No Docker deployment is required.
 
-Install dependencies with `pip install -r requirements.txt`, then set `DATABASE_URL` before running `python -m src.main --config src/config.yaml` (or `--stdin-images`). For example:
+Install dependencies with `pip install -r requirements.txt`, then set `DATABASE_URL` before running `python -m flockform.main --config flockform/config.yaml` (or `--stdin-images`). For example:
 
 ```powershell
 $env:DATABASE_URL = 'postgresql://graffiti:password@localhost:5432/graffiti_results'
-python -m src.main --config src/config.yaml
+python -m flockform.main --config flockform/config.yaml
 ```
 
 The PostgreSQL server must already exist and **the PostGIS server package must be installed once for that PostgreSQL installation**. The application automatically enables the extension in each application database, including newly created databases, with `CREATE EXTENSION IF NOT EXISTS postgis`. This normally requires a database administrator/superuser; a restricted runtime role can instead use a database where an administrator has already enabled it. The connecting role needs `CREATEDB` if the database does not exist, and permission to create the application tables. Minimal ingestion (`debug: false`, the default) requires `DATABASE_URL`; local-only processing is available only with `debug: true`. The application does not silently install operating-system packages or change other databases/templates.
@@ -25,7 +25,7 @@ Originals are stored **byte-for-byte, once per SHA-256**, in `original_assets`; 
 
 Cache hits skip inference without exporting masks or downloading image blobs from PostgreSQL. Debug mode optionally restores local masks. Both batch and location synthesis consume stored masks directly. Re-ingestion with a different extraction fingerprint atomically replaces the previous results; failure preserves the previous successful extraction and original. An original is persisted before inference, so valid photos remain available even if model processing fails. Errors are stored in `ingestion_errors` and logged; if PostgreSQL is unavailable, stderr is the fallback.
 
-The fingerprint includes result-affecting settings, immutable model commit revisions, and `EXTRACTION_ALGORITHM_VERSION` in `src/database.py`. Debug/export flags do not invalidate results. The supplied model revisions are pinned; custom model IDs require an explicit 40-character commit revision. `BIREFNET_MODEL_REVISION` accompanies `BIREFNET_MODEL_ID` when overriding through the environment. Bump the algorithm version when extraction or graph-usability semantics change.
+The fingerprint includes result-affecting settings, immutable model commit revisions, and `EXTRACTION_ALGORITHM_VERSION` in `flockform/database.py`. Debug/export flags do not invalidate results. The supplied model revisions are pinned; custom model IDs require an explicit 40-character commit revision. `BIREFNET_MODEL_REVISION` accompanies `BIREFNET_MODEL_ID` when overriding through the environment. Bump the algorithm version when extraction or graph-usability semantics change.
 
 Image dimensions, EXIF GPS latitude/longitude (signed decimal degrees), altitude, capture date/time and UTC offset, camera make/model, and orientation are searchable columns on `graffiti_photos`. GPS is absent (`NULL`) when the source has no valid coordinate pair; capture time retains the camera's local clock and offset rather than guessing a time zone. `location` has a PostGIS GiST index. For example, a bounding-box search:
 
@@ -48,7 +48,7 @@ WHERE latitude BETWEEN 52.0 AND 53.0
 **Stop all old ingestion workers and take a PostgreSQL backup first.** This command installs/enables PostGIS (the server package must already exist), copies and verifies each original, retains the extraction with greatest `updated_at` (then greatest ID) per hash, preserves searchable metadata and all known filenames, and removes the legacy tables only after verification:
 
 ```powershell
-python -m src.migrate_storage --drop-legacy --confirm-backup
+python -m flockform.migrate_storage --drop-legacy --confirm-backup
 ```
 
 Without `--drop-legacy`, the command keeps the old tables for inspection. Re-run with the flags above after inspection; matching copied results are verified again rather than overwritten. Normal workers refuse to start while legacy tables remain, preventing mixed-schema writes. Unexpected existing results, corrupt original checksums, invalid masks, or verification failures stop the migration. Copying/verification/deletion runs in one transaction; failure rolls it back. No `DROP ... CASCADE` is used.
@@ -59,7 +59,7 @@ Allow temporary space for **both schemas plus WAL/backups**. Migration holds rea
 
 Use `ExtractionStore.get_original(photo_id)` to retrieve verified original bytes. Mask boxes refer to preprocessed-image pixels; new extraction summaries record original/preprocessed dimensions and normalization metadata so exporters can map coordinates correctly. Originals retain EXIF orientation; the current pipeline does not transpose pixels using EXIF. Legacy summaries may not include this geometry; do not assume their boxes are original-pixel coordinates.
 
-`src/asset_storage.py` defines the `OriginalStorage` interface and `AssetReference` (backend, stable content-addressed key, checksum, byte size, media type). PostgreSQL is the only adapter supplied now. A future adapter can be registered with `register_original_backend(...)`, while existing PostgreSQL assets remain readable. Photos/extractions reference the content hash, not a bucket or filesystem path.
+`flockform/asset_storage.py` defines the `OriginalStorage` interface and `AssetReference` (backend, stable content-addressed key, checksum, byte size, media type). PostgreSQL is the only adapter supplied now. A future adapter can be registered with `register_original_backend(...)`, while existing PostgreSQL assets remain readable. Photos/extractions reference the content hash, not a bucket or filesystem path.
 
 For a future S3 migration: copy each PostgreSQL original to its `originals/<hash-prefix>/<hash>` key, verify object checksum/size, then transactionally switch `original_assets.backend`/`storage_key` and clear `original_bytes` **only after verification**. Maintain a backup until recovery is tested. There is no S3 dependency or automatic external upload in this change.
 
@@ -77,10 +77,10 @@ eight-step `journey.png` is debug-only. For a location query, supply both
 coordinates instead of scanning the input directory:
 
 ```powershell
-python -m src.main --config src/config.yaml --latitude 52.52 --longitude 13.40
+python -m flockform.main --config flockform/config.yaml --latitude 52.52 --longitude 13.40
 ```
 
-`average_tag_weighted_graph.sample_count` in `src/config.yaml` sets the number
+`average_tag_weighted_graph.sample_count` in `flockform/config.yaml` sets the number
 of **stored tags** (50 by default), not distinct photos. PostGIS KNN and a spatial
 radius filter find nearby usable tags before fetching selected mask bytes. Distance
 uses a consistent spherical great-circle metric, including across the dateline.
@@ -98,7 +98,7 @@ continues to influence motif selection and snake relaxation. The exact
 ordered tags, distances, normalized weights, motif votes and output paths
 are saved in `<run>/average_tag_weighted_graph/report.json` when debug is enabled.
 
-Substantial detached strokes can remain separate. In `src/config.yaml`,
+Substantial detached strokes can remain separate. In `flockform/config.yaml`,
 `seam_gap_px` limits joins between source regions, `min_detached_length_px`
 removes short scraps, `max_components` caps retained components, and
 `detached_clearance_px` leaves visible space between separate stroke groups.

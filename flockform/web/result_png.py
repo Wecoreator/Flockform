@@ -11,7 +11,7 @@ import cv2
 from PIL import Image, UnidentifiedImageError
 import numpy as np
 
-from src.tag_metrics import representative_color
+from flockform.tag_metrics import representative_color
 
 CANVAS = 512
 GRID = 64                 # coarse footprint grid: 8x8 px cells

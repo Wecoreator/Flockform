@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import psycopg
 from psycopg_pool import ConnectionPool, PoolTimeout
 
-from src.config import load_pipeline_config
+from flockform.config import load_pipeline_config
 from . import tokens
 from .bundle import build_code_bundle
 from .cache import recipe_key, recipe_snapshot, recipe_summary

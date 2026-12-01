@@ -3,7 +3,7 @@ from io import BytesIO
 
 from PIL import Image, TiffImagePlugin
 
-from src.image_metadata import extract_image_metadata
+from flockform.image_metadata import extract_image_metadata
 
 
 def make_jpeg(exif=None):

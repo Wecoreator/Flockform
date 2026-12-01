@@ -6,8 +6,8 @@ import cv2
 import numpy as np
 import pytest
 
-from src.config import PostprocessingCleanupConfig
-from src.postprocessing_cleanup import PostprocessingCleanupStage
+from flockform.config import PostprocessingCleanupConfig
+from flockform.postprocessing_cleanup import PostprocessingCleanupStage
 
 
 class OriginalCleanup(PostprocessingCleanupStage):

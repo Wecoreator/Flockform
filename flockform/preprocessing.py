@@ -13,15 +13,9 @@ class PreprocessingStage:
     cfg: PreprocessingStageConfig
 
     def __post_init__(self) -> None:
-        try:
-            from .experimental_preprocessing import ExperimentalPreprocessor, PreprocessingConfig
-        except ModuleNotFoundError as exc:
-            raise ModuleNotFoundError(
-                "Missing optional dependency 'experimental_preprocessing' "
-                "(copied from another project)."
-            ) from exc
+        from .image_preprocessing import ImagePreprocessor, PreprocessingConfig
 
-        self._impl = ExperimentalPreprocessor(
+        self._impl = ImagePreprocessor(
             PreprocessingConfig(
                 resize_long_side=self.cfg.resize_long_side,
                 allow_upscale=self.cfg.allow_upscale,

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
-from typing import Any, Dict, List, Tuple
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -25,7 +25,7 @@ class PostprocessingCleanupStage:
                 "OpenCV (cv2) is required when postprocessing_cleanup is enabled."
             )
 
-    def _remove_small_blobs(self, mask_bool: np.ndarray, min_area: int) -> Tuple[np.ndarray, int]:
+    def _remove_small_blobs(self, mask_bool: np.ndarray, min_area: int) -> tuple[np.ndarray, int]:
         if min_area <= 1 or not bool(mask_bool.any()):
             return mask_bool, 0
         num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(mask_bool.astype(np.uint8), connectivity=8)
@@ -36,7 +36,7 @@ class PostprocessingCleanupStage:
         removed = (num_labels - 1) - int(np.count_nonzero(keep))
         return keep[labels], int(removed)
 
-    def _fill_small_holes(self, mask_bool: np.ndarray, max_hole_area: int) -> Tuple[np.ndarray, int]:
+    def _fill_small_holes(self, mask_bool: np.ndarray, max_hole_area: int) -> tuple[np.ndarray, int]:
         if max_hole_area <= 0:
             return mask_bool, 0
         inv = np.logical_not(mask_bool).astype(np.uint8)
@@ -107,13 +107,13 @@ class PostprocessingCleanupStage:
         opened = cv2.morphologyEx(closed, cv2.MORPH_OPEN, kernel, iterations=iterations)
         return opened > 0
 
-    def _cleanup_single(self, mask_u8: np.ndarray) -> Tuple[np.ndarray, Dict[str, Any]]:
+    def _cleanup_single(self, mask_u8: np.ndarray) -> tuple[np.ndarray, dict[str, Any]]:
         if mask_u8.ndim != 2:
             raise ValueError(f"Cleanup expects a binary mask (H,W), got {mask_u8.shape}")
 
         before_bool = mask_u8 > 0
         work = before_bool.copy()
-        debug: Dict[str, Any] = {
+        debug: dict[str, Any] = {
             "before_area_px": int(before_bool.sum()),
             "after_area_px": int(before_bool.sum()),
             "reference_area_px": int(before_bool.sum()),
@@ -153,7 +153,7 @@ class PostprocessingCleanupStage:
         debug["delta_area_px"] = int(debug["after_area_px"] - debug["before_area_px"])
         return (work.astype(np.uint8) * 255), debug
 
-    def run_mask(self, mask_u8: np.ndarray) -> Tuple[np.ndarray, Dict[str, Any]]:
+    def run_mask(self, mask_u8: np.ndarray) -> tuple[np.ndarray, dict[str, Any]]:
         if not bool(self.cfg.enabled):
             mask_bool = mask_u8 > 0
             return (mask_bool.astype(np.uint8) * 255), {"enabled": False}
@@ -171,8 +171,8 @@ class PostprocessingCleanupStage:
                 debug=merged_debug,
             )
 
-        cleaned_crops: List[CropSegmentationResult] = []
-        crop_debug: List[Dict[str, Any]] = []
+        cleaned_crops: list[CropSegmentationResult] = []
+        crop_debug: list[dict[str, Any]] = []
         h, w = seg.merged_prob_map.shape
         merged_from_crops = np.zeros((h, w), dtype=np.uint8)
 

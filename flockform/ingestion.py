@@ -1,17 +1,18 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from contextlib import nullcontext
-from hashlib import sha256
-from io import BytesIO
 import logging
 import os
 import sys
+from collections.abc import Callable
+from contextlib import nullcontext
+from dataclasses import dataclass
+from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
-from typing import Any, Callable, Dict, List
+from typing import Any
 
-import numpy as np
 import cv2
+import numpy as np
 from PIL import Image
 from tqdm.auto import tqdm
 from tqdm.contrib.logging import logging_redirect_tqdm
@@ -19,6 +20,7 @@ from tqdm.contrib.logging import logging_redirect_tqdm
 from .artifacts import RunArtifactWriter
 from .bounding_boxes import BoundingBoxStage
 from .config import PipelineConfig
+from .models import ImageContext
 from .normalization import NormalizationStage
 from .postprocessing_cleanup import PostprocessingCleanupStage
 from .preprocessing import PreprocessingStage
@@ -27,19 +29,18 @@ from .segmentation import BiRefNetCropStage
 from .skeleton import SkeletonizationStage
 from .tag_mask_filter import evaluate_tag_mask_quality
 from .tag_metrics import measure_tag
-from .models import ImageContext
 
 try:
     from io_utils import iter_images as _iter_images
 except ModuleNotFoundError:
-    def _iter_images(in_dir: Path) -> List[Path]:
+    def _iter_images(in_dir: Path) -> list[Path]:
         patterns = ("*.png", "*.jpg", "*.jpeg", "*.bmp", "*.tif", "*.tiff", "*.webp")
-        paths: List[Path] = []
+        paths: list[Path] = []
         for pattern in patterns:
             paths.extend(in_dir.glob(pattern))
         return sorted(paths)
 
-iter_images: Callable[[Path], List[Path]] = _iter_images
+iter_images: Callable[[Path], list[Path]] = _iter_images
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +48,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class IngestionService:
     """
-    Refactored pipeline:
+    Extraction pipeline:
       1) Preprocessing
       2) Bounding boxes
       3) BiRefNet per box crop
@@ -260,9 +261,9 @@ class IngestionService:
 
     def _dedup_segmentation_crops(
         self,
-        prepared: List[Dict[str, Any]],
+        prepared: list[dict[str, Any]],
         image_shape: tuple[int, int],
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         if not prepared:
             return []
         if not bool(self.cfg.birefnet.enable_post_segmentation_dedup):
@@ -276,8 +277,8 @@ class IngestionService:
             prepared,
             key=lambda x: (-int(x["source_area_px"]), int(x["crop"].index)),
         )
-        kept: List[Dict[str, Any]] = []
-        kept_full_masks: List[np.ndarray] = []
+        kept: list[dict[str, Any]] = []
+        kept_full_masks: list[np.ndarray] = []
         accepted_union = np.zeros((h, w), dtype=bool)
 
         for cand in ranked:
@@ -446,10 +447,10 @@ class IngestionService:
             progress.set_postfix_str("Processing tags", refresh=True)
 
         yield 'finish'
-        tag_summaries: List[dict] = []
+        tag_summaries: list[dict] = []
         stored_masks = []
         strict_threshold = float(self.cfg.birefnet.threshold)
-        prepared_candidates: List[Dict[str, Any]] = []
+        prepared_candidates: list[dict[str, Any]] = []
         logger.info("Starting tag mask preparation for %s (%d crops)", image_path.name, len(seg_raw.crops))
         for crop in self._progress(seg_raw.crops, desc="Prepare masks", unit="crop",
                                    position=2 if self._batch_progress else 1, leave=False):
@@ -491,7 +492,7 @@ class IngestionService:
         # mask could otherwise suppress the actual tag's smaller valid mask.
         logger.info("Finished mask preparation for %s: %d nonempty masks", image_path.name, len(prepared_candidates))
         logger.info("Starting cleanup and normalization for %s (%d masks)", image_path.name, len(prepared_candidates))
-        quality_candidates: List[Dict[str, Any]] = []
+        quality_candidates: list[dict[str, Any]] = []
         for item in self._progress(prepared_candidates, desc="Filter tags", unit="tag",
                                    position=2 if self._batch_progress else 1, leave=False):
             crop = item["crop"]

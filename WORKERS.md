@@ -14,17 +14,16 @@ be packaged separately without changing that boundary.
 For an ingestion environment (GPU/CUDA installation of PyTorch should match your machine):
 
 ```powershell
-pip install -r requirements-ingestion.txt
+pip install ".[ingestion]"
 ```
 
 For a separate, CPU-only synthesis environment:
 
 ```powershell
-pip install -r requirements-synthesis.txt
+pip install .
 ```
 
-`requirements.txt` still installs everything for development or the compatibility
-command. Synthesis does not import PyTorch, Transformers, the detector, or the
+`pip install -e ".[ingestion,dev]"` installs everything for development. Synthesis does not import PyTorch, Transformers, the detector, or the
 segmenter. Both workers currently use `flockform/config.yaml`; ingestion uses the
 extraction sections and synthesis uses `average_tag_weighted_graph` and output
 settings. Keeping this shared format preserves existing extraction fingerprints.

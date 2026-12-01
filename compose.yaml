@@ -1,4 +1,4 @@
-# Complete stack: no local Python, Node, PostgreSQL, or GPU required for the CPU path.
+# Database, schema bootstrap, ingestion worker and synthesis worker. No local Python, PostgreSQL or GPU needed for the CPU path.
 # Run with: docker compose --env-file .env.docker up -d --build
 x-runtime: &runtime
   restart: unless-stopped
@@ -8,11 +8,13 @@ x-runtime: &runtime
   security_opt: [no-new-privileges:true]
   pids_limit: 256
 
-x-web: &web
-  image: flockform-web:local
+x-app: &app
+  image: flockform-ingestion:cpu
   build:
     context: .
-    dockerfile: Dockerfile.web
+    dockerfile: Dockerfile.ingestion
+    args:
+      PYTORCH_INDEX: https://download.pytorch.org/whl/cpu
 
 x-pg: &pg
   PGHOST: db
@@ -20,20 +22,6 @@ x-pg: &pg
   PGDATABASE: ${POSTGRES_DB:-graffiti_results}
   PGSSLMODE: prefer
   DATABASE_SCHEMA_MANAGED: "1"
-
-x-web-env: &web-env
-  <<: *pg
-  PGUSER: graffiti_web
-  PGPASSWORD: ${WEB_DB_PASSWORD:?Run docker/setup-env.ps1 first}
-  WEB_ENVIRONMENT: production
-  WEB_RATE_LIMIT_SECRET: ${WEB_RATE_LIMIT_SECRET:?Run docker/setup-env.ps1 first}
-  WEB_CONFIG: /app/flockform/config.yaml
-  WEB_MAX_RADIUS_KM: ${WEB_MAX_RADIUS_KM:-10}
-  WEB_MAX_PENDING_JOBS: ${WEB_MAX_PENDING_JOBS:-100}
-  WEB_JOB_TIMEOUT_SECONDS: ${WEB_JOB_TIMEOUT_SECONDS:-180}
-  WEB_LEASE_SECONDS: ${WEB_LEASE_SECONDS:-60}
-  WEB_CACHE_DAYS: ${WEB_CACHE_DAYS:-7}
-  WEB_MAP_STYLE_URL: ${WEB_MAP_STYLE_URL:-https://tiles.openfreemap.org/styles/positron}
 
 services:
   db:
@@ -55,15 +43,14 @@ services:
     mem_limit: 2g
 
   init:
-    <<: *web
+    <<: *app
     restart: "no"
-    command: ["python", "-m", "flockform.deployment.bootstrap"]
+    entrypoint: ["python", "-m", "flockform.deployment.bootstrap"]
     environment:
       <<: *pg
       PGUSER: ${POSTGRES_USER:-graffiti_admin}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Run docker/setup-env.ps1 first}
       INGESTION_DB_PASSWORD: ${INGESTION_DB_PASSWORD:?Run docker/setup-env.ps1 first}
-      WEB_DB_PASSWORD: ${WEB_DB_PASSWORD:?Run docker/setup-env.ps1 first}
       SYNTHESIS_DB_PASSWORD: ${SYNTHESIS_DB_PASSWORD:?Run docker/setup-env.ps1 first}
     depends_on:
       db: {condition: service_healthy}
@@ -73,33 +60,10 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 512m
 
-  api:
-    <<: [*runtime, *web]
-    entrypoint: ["python", "-m", "flockform.deployment.run"]
-    command: ["uvicorn", "flockform.web.api:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log"]
-    environment: *web-env
-    volumes:
-      - ./flockform/config.yaml:/app/flockform/config.yaml:ro
-    ports: ["127.0.0.1:${WEB_PORT:-8000}:8000"]
-    depends_on:
-      init: {condition: service_completed_successfully}
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-    mem_limit: 768m
-
   ingestion:
-    <<: *runtime
+    <<: [*runtime, *app]
     profiles: [tools]
     restart: "no"
-    image: flockform-ingestion:cpu
-    build:
-      context: .
-      dockerfile: Dockerfile.ingestion
-      args:
-        PYTORCH_INDEX: https://download.pytorch.org/whl/cpu
     environment:
       <<: *pg
       PGUSER: graffiti_ingestion
@@ -123,7 +87,7 @@ services:
     shm_size: 1g
 
   synthesis:
-    <<: [*runtime, *web]
+    <<: [*runtime, *app]
     profiles: [tools]
     restart: "no"
     entrypoint: ["python", "-m", "flockform.deployment.run", "python", "-m", "flockform.synthesis_worker", "--config", "flockform/config.yaml"]

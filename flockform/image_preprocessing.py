@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Mapping, Optional, Sequence
+from typing import Optional
 
 import numpy as np
 from PIL import Image
@@ -11,7 +12,7 @@ try:
 except ImportError:  # pragma: no cover - runtime guard
     cv2 = None
 
-from .experimental_types import PreprocessOutput
+from .pipeline_types import PreprocessOutput
 
 
 def _as_uint8(image: np.ndarray) -> np.ndarray:
@@ -29,7 +30,7 @@ class PreprocessingConfig:
     illumination_downsample: int = 1
 
 
-DEFAULT_PRESETS: Dict[str, List[str]] = {
+DEFAULT_PRESETS: dict[str, list[str]] = {
     "raw": [],
     "clahe": ["clahe_local_contrast"],
     "illumination": ["illumination_normalization"],
@@ -44,9 +45,9 @@ DEFAULT_PRESETS: Dict[str, List[str]] = {
 }
 
 
-class ExperimentalPreprocessor:
+class ImagePreprocessor:
     """
-    Stage 0 preprocessor for the experimental pipeline.
+    Stage 0 image preprocessor.
     """
 
     def __init__(
@@ -150,8 +151,8 @@ class ExperimentalPreprocessor:
         )
         return _as_uint8(den)
 
-    def _export_features(self, image_rgb_uint8: np.ndarray, feature_spaces: Iterable[str]) -> Dict[str, np.ndarray]:
-        out: Dict[str, np.ndarray] = {}
+    def _export_features(self, image_rgb_uint8: np.ndarray, feature_spaces: Iterable[str]) -> dict[str, np.ndarray]:
+        out: dict[str, np.ndarray] = {}
         for name in feature_spaces:
             key = str(name).strip().lower()
             if key == "rgb":
@@ -166,7 +167,7 @@ class ExperimentalPreprocessor:
                 out["hsv"] = cv2.cvtColor(image_rgb_uint8, cv2.COLOR_RGB2HSV)
         return out
 
-    def _resolve_steps(self, preset: str, extra_steps: Optional[Sequence[str]]) -> List[str]:
+    def _resolve_steps(self, preset: str, extra_steps: Optional[Sequence[str]]) -> list[str]:
         if preset not in self.presets:
             raise ValueError(f"Unknown preprocessing preset: {preset!r}")
 
@@ -191,7 +192,7 @@ class ExperimentalPreprocessor:
             "edge_preserving_denoise": self._edge_preserving_denoise,
         }
 
-        applied: List[str] = []
+        applied: list[str] = []
         for step in steps:
             fn = step_fns.get(step)
             if fn is None:

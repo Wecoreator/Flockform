@@ -1,7 +1,7 @@
 debug: false
 save_config_snapshot: false
 
-# Relative paths resolve from this file's folder (v2/).
+# Relative paths resolve from this file's folder (flockform/).
 in_dir: "../data/images"
 runs_root: "../runs"
 run_name:
@@ -74,7 +74,7 @@ birefnet:
   threshold: 0.50
   inference_base_size: 1024
   inference_higher_size: 1280
-  # Experimental: evaluate a 512px mask first; suspicious dense masks escalate.
+  # Evaluate a 512px mask first; suspicious dense masks escalate.
   fast_path_enabled: true
   fast_path_size: 512
   fast_path_dense_area_fraction: 0.30
@@ -153,14 +153,6 @@ normalization:
   antialias_downscale: true
   downscale_blur_strength: 0.8
   output_threshold: 0.5
-
-average_tag_force_deform:
-  enabled: false
-  pattern: "*__05_tag_normalized_mask.png"
-  canvas_size: 512
-  out_dir_name: "average_tag_force_deform"
-  deform_profile: "aggressive_safe_v2"
-  deform_log_every_iters: 40
 
 average_tag_weighted_graph:
   enabled: true

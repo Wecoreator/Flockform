@@ -6,12 +6,12 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY requirements-common.txt requirements-ingestion.txt ./
 COPY docker/constraints-ingestion.txt ./constraints-ingestion.txt
 # Install a matched pair from the official CPU or CUDA wheel repository first.
-RUN pip install --no-cache-dir torch==2.14.1 torchvision==0.29.1 --index-url ${PYTORCH_INDEX} \
-    && pip install --no-cache-dir -r requirements-ingestion.txt -c constraints-ingestion.txt
+RUN pip install --no-cache-dir torch==2.14.1 torchvision==0.29.1 --index-url ${PYTORCH_INDEX}
+COPY pyproject.toml README.md ./
 COPY flockform ./flockform
+RUN pip install --no-cache-dir ".[ingestion]" -c constraints-ingestion.txt
 RUN useradd --uid 10001 --create-home graffiti \
     && mkdir -p /models /app/runs /app/data/images \
     && chown -R 10001:10001 /models /app/runs /home/graffiti

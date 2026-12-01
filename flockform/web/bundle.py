@@ -7,7 +7,7 @@ import zipfile
 # Everything browser_synthesis imports. Keep this free of database, config, web and GPU code.
 SYNTHESIS_MODULES = (
     "browser_synthesis", "average_tag_weighted_graph", "average_tag_graph", "weighted_graph_core",
-    "weighted_graph_inputs", "average_tag_force_deform", "skeleton", "tag_metrics",
+    "weighted_graph_inputs", "skeleton", "tag_metrics",
     "progress", "tag_mask_filter", "io_utils", "selection", "browser_recipe",
 )
 

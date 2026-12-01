@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import torch
 
-from flockform.experimental_birefnet import BiRefNetSegmenter, logger
+from flockform.birefnet import BiRefNetSegmenter, logger
 
 
 @pytest.mark.parametrize('debug', [False, True])

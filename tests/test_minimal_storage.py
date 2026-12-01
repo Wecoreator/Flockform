@@ -1,22 +1,22 @@
 """Minimal ingestion, immutable provenance, and storage boundary contracts."""
 
+import json
 from contextlib import nullcontext
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
-import json
 
 import numpy as np
-from PIL import Image
 import pytest
+from PIL import Image
 
 from flockform.artifacts import RunArtifactWriter
 from flockform.asset_storage import AssetReference, PostgresOriginalStorage, verify_original
 from flockform.config import load_pipeline_config
 from flockform.database import ExtractionStore, StoredMask, _png, processing_version, select_location_tags
-from flockform.pipeline import GraffitiPipelineV2
+from flockform.pipeline import GraffitiPipeline
 from flockform.storage_schema import SCHEMA_SQL
 
 
@@ -65,7 +65,7 @@ def test_minimal_cache_hit_does_not_restore_or_initialize_models(tmp_path):
             store.has_extraction.return_value = True
             store.photo_id.return_value = 42
             writer = RunArtifactWriter(cfg, tmp_path / "run")
-            pipeline = GraffitiPipelineV2(cfg, writer.run_root, writer)
+            pipeline = GraffitiPipeline(cfg, writer.run_root, writer)
             with patch.object(writer, "restore_cached") as restore:
                 assert pipeline.process_image(image) is None
             restore.assert_not_called()
@@ -86,7 +86,7 @@ def test_inference_failure_records_error_without_local_files(tmp_path):
             store.load.return_value = None
             store.has_extraction.return_value = False
             writer = RunArtifactWriter(config(), tmp_path / "run")
-            pipeline = GraffitiPipelineV2(writer.cfg, writer.run_root, writer)
+            pipeline = GraffitiPipeline(writer.cfg, writer.run_root, writer)
             with patch.object(pipeline, "_initialize_stages", side_effect=RuntimeError("inference failed")):
                 with pytest.raises(RuntimeError, match="inference failed"):
                     pipeline.process_image(image)
@@ -98,6 +98,7 @@ def test_inference_failure_records_error_without_local_files(tmp_path):
 
 def test_minimal_fresh_ingestion_keeps_training_metadata_without_outputs(tmp_path):
     import cv2
+
     from flockform.normalization import NormalizationStage
     from flockform.skeleton import SkeletonizationStage
 
@@ -114,7 +115,7 @@ def test_minimal_fresh_ingestion_keeps_training_metadata_without_outputs(tmp_pat
             store.has_extraction.return_value = False
             store.photo_id.return_value = 42
             writer = RunArtifactWriter(config(), tmp_path / "run")
-            pipeline = GraffitiPipelineV2(writer.cfg, writer.run_root, writer)
+            pipeline = GraffitiPipeline(writer.cfg, writer.run_root, writer)
             pipeline.preprocessing_stage = Mock()
             pipeline.preprocessing_stage.run.return_value = SimpleNamespace(image_rgb=rgb, applied_steps=[], features={})
             pipeline.proposal_stage = Mock()
@@ -143,7 +144,7 @@ def test_minimal_mode_requires_persistent_storage(tmp_path):
     cfg = config()
     with patch.dict("os.environ", {"DATABASE_URL": ""}):
         with pytest.raises(ValueError, match="DATABASE_URL"):
-            GraffitiPipelineV2(cfg, tmp_path / "run", RunArtifactWriter(cfg, tmp_path / "run"))
+            GraffitiPipeline(cfg, tmp_path / "run", RunArtifactWriter(cfg, tmp_path / "run"))
 
 
 def test_fingerprint_ignores_outputs_but_tracks_models_and_algorithms():
@@ -230,7 +231,7 @@ def test_batch_synthesis_reads_database_without_local_mask_scan(tmp_path):
     writer = RunArtifactWriter(cfg, tmp_path / "run")
     with patch.dict("os.environ", {"DATABASE_URL": "postgresql://localhost/test"}):
         with patch("flockform.database.ExtractionStore"):
-            pipeline = GraffitiPipelineV2(cfg, writer.run_root, writer)
+            pipeline = GraffitiPipeline(cfg, writer.run_root, writer)
     pipeline.photo_ids = [1, 2, 3]
     with patch("flockform.weighted_graph_inputs.local_graph_inputs") as local:
         with patch("flockform.weighted_graph_inputs.nearby_graph_inputs", return_value=([{"edges": []}] * 3, [])):

@@ -10,7 +10,7 @@ The ingestion and synthesis workers now have independent entry points and
 dependency sets; see [WORKERS.md](WORKERS.md). `flockform.main` remains the combined
 compatibility command. No Docker deployment is required.
 
-Install dependencies with `pip install -r requirements.txt`, then set `DATABASE_URL` before running `python -m flockform.main --config flockform/config.yaml` (or `--stdin-images`). For example:
+Install dependencies with `pip install -e ".[ingestion]"`, then set `DATABASE_URL` before running `python -m flockform.main --config flockform/config.yaml` (or `--stdin-images`). For example:
 
 ```powershell
 $env:DATABASE_URL = 'postgresql://graffiti:password@localhost:5432/graffiti_results'
@@ -43,21 +43,9 @@ WHERE latitude BETWEEN 52.0 AND 53.0
 - `--stdin-images` returns `output_dir: null` for successful minimal ingestion. Database IDs remain stable across extraction replacements.
 - Existing run folders are not removed automatically.
 
-## Migrate existing storage
-
-**Stop all old ingestion workers and take a PostgreSQL backup first.** This command installs/enables PostGIS (the server package must already exist), copies and verifies each original, retains the extraction with greatest `updated_at` (then greatest ID) per hash, preserves searchable metadata and all known filenames, and removes the legacy tables only after verification:
-
-```powershell
-python -m flockform.migrate_storage --drop-legacy --confirm-backup
-```
-
-Without `--drop-legacy`, the command keeps the old tables for inspection. Re-run with the flags above after inspection; matching copied results are verified again rather than overwritten. Normal workers refuse to start while legacy tables remain, preventing mixed-schema writes. Unexpected existing results, corrupt original checksums, invalid masks, or verification failures stop the migration. Copying/verification/deletion runs in one transaction; failure rolls it back. No `DROP ... CASCADE` is used.
-
-Allow temporary space for **both schemas plus WAL/backups**. Migration holds read locks on old tables and can take time on a large database. Old masks and summaries are preserved exactly; old configuration is marked unknown rather than invented. They are replaced by fully recorded current results when re-ingested. Only obsolete extraction versions are discarded, never photo originals.
-
 ## Originals for training and future object storage
 
-Use `ExtractionStore.get_original(photo_id)` to retrieve verified original bytes. Mask boxes refer to preprocessed-image pixels; new extraction summaries record original/preprocessed dimensions and normalization metadata so exporters can map coordinates correctly. Originals retain EXIF orientation; the current pipeline does not transpose pixels using EXIF. Legacy summaries may not include this geometry; do not assume their boxes are original-pixel coordinates.
+Use `ExtractionStore.get_original(photo_id)` to retrieve verified original bytes. Mask boxes refer to preprocessed-image pixels; new extraction summaries record original/preprocessed dimensions and normalization metadata so exporters can map coordinates correctly. Originals retain EXIF orientation; the current pipeline does not transpose pixels using EXIF.
 
 `flockform/asset_storage.py` defines the `OriginalStorage` interface and `AssetReference` (backend, stable content-addressed key, checksum, byte size, media type). PostgreSQL is the only adapter supplied now. A future adapter can be registered with `register_original_backend(...)`, while existing PostgreSQL assets remain readable. Photos/extractions reference the content hash, not a bucket or filesystem path.
 
@@ -67,7 +55,7 @@ Normal extraction replacement deletes obsolete tag rows logically; PostgreSQL au
 
 ## Validation
 
-Run `python -m pytest -q`. SQL integration tests are opt-in: set `GRAFFITI_TEST_DATABASE_URL` to a **disposable PostgreSQL database with PostGIS enabled**, then run `python -m pytest tests/test_postgres_storage_integration.py -q`. Each test creates and removes its own randomly named schema; do not point this variable at production. These cover actual deduplication, replacement rollback, spatial boundary selection, and migration verification.
+Run `python -m pytest -q`. SQL integration tests are opt-in: set `GRAFFITI_TEST_DATABASE_URL` to a **disposable PostgreSQL database with PostGIS enabled**, then run `python -m pytest tests/test_postgres_storage_integration.py -q`. Each test creates and removes its own randomly named schema; do not point this variable at production. These cover actual deduplication, replacement rollback and spatial boundary selection.
 
 ## Generate a location-weighted graffiti
 

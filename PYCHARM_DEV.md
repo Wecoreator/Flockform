@@ -15,7 +15,7 @@ python -m flockform.web.migrate
 
 The migration only creates the web cache/rate-limit tables; it does not run
 ingestion or replace source data. Ingestion dependencies remain in your existing
-environment (`requirements-ingestion.txt` if not already installed).
+environment (`pip install -e ".[ingestion]"` if not already installed).
 
 ## Python Run Configurations
 

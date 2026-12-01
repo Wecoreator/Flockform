@@ -7,7 +7,7 @@ import pytest
 
 from flockform.clip_gate import GateConfig, decide_summary
 from flockform.config import BiRefNetStageConfig, load_pipeline_config
-from flockform.database import processing_version, extraction_config
+from flockform.database import extraction_config, processing_version
 from flockform.segmentation import BiRefNetCropStage
 
 

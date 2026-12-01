@@ -1,8 +1,0 @@
-numpy
-Pillow
-opencv-python
-PyYAML
-tqdm
-psycopg[binary]>=3.1
-python-dotenv
-requests>=2.32

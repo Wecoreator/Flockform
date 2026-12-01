@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Tuple, Optional
+from typing import Optional
 
 import numpy as np
 import torch
@@ -29,12 +29,12 @@ def nms_deduplicate(boxes_xyxy: np.ndarray, scores: np.ndarray, iou_thr: float) 
 def early_reject_by_geometry(
     boxes_xyxy: np.ndarray,
     scores: np.ndarray,
-    labels: List[str],
+    labels: list[str],
     H: int,
     W: int,
     max_aspect_ratio: float,
     min_area_px: float,
-) -> Tuple[np.ndarray, np.ndarray, List[str], np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, list[str], np.ndarray]:
     """
     Drop boxes that are extremely thin (very large aspect ratio) or tiny in area.
     Intended to run BEFORE CLIP to avoid wasting CLIP calls on edge/frame strips, etc.
@@ -150,14 +150,14 @@ def containment_suppress_with_clip_delta(
 def drop_edge_cutoff_boxes(
     boxes_xyxy: np.ndarray,
     scores: np.ndarray,
-    labels: List[str],
+    labels: list[str],
     clip_pos_prob: Optional[np.ndarray],
     H: int,
     W: int,
     edge_margin_frac: float,
     drop_max_area_frac: float,
     drop_min_side_frac: float,
-) -> Tuple[np.ndarray, np.ndarray, List[str], Optional[np.ndarray], np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, list[str], Optional[np.ndarray], np.ndarray]:
     n = len(boxes_xyxy)
     if n == 0:
         keep_mask = np.zeros((0,), dtype=bool)
@@ -190,7 +190,7 @@ def drop_edge_cutoff_boxes(
 class BoxIdResult:
     boxes_xyxy: np.ndarray
     scores: np.ndarray
-    labels: List[str]
+    labels: list[str]
     clip_pos_prob: Optional[np.ndarray]
 
     # optional debug masks (to write .txt externally, if you want)
@@ -242,7 +242,7 @@ class BoxID:
         self,
         boxes_xyxy: np.ndarray,
         scores: np.ndarray,
-        labels: List[str],
+        labels: list[str],
         clip_pos_prob: Optional[np.ndarray],
         H: int,
         W: int,

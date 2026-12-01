@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
-from datetime import datetime
 import json
 import os
 import re
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Optional
 
 import yaml
 
@@ -35,7 +35,7 @@ def _json_safe(value: Any) -> Any:
     return value
 
 
-def _load_yaml(path: Path) -> Dict[str, Any]:
+def _load_yaml(path: Path) -> dict[str, Any]:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
 
@@ -43,8 +43,8 @@ def _load_yaml(path: Path) -> Dict[str, Any]:
 @dataclass(frozen=True)
 class PreprocessingStageConfig:
     preset: str = "clahe_illumination_denoise"
-    extra_steps: List[str] = field(default_factory=list)
-    export_features: List[str] = field(default_factory=lambda: ["rgb", "lab", "hsv"])
+    extra_steps: list[str] = field(default_factory=list)
+    export_features: list[str] = field(default_factory=lambda: ["rgb", "lab", "hsv"])
     resize_long_side: int = 1024
     allow_upscale: bool = False
     clahe_clip_limit: float = 2.0
@@ -71,8 +71,8 @@ class ProposalStageConfig:
     use_clip_filter: bool = True
     clip_model_id: str = "openai/clip-vit-base-patch32"
     clip_revision: str = "3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268"
-    clip_pos_texts: List[str] = field(default_factory=lambda: ["graffiti"])
-    clip_neg_texts: List[str] = field(default_factory=lambda: ["plain wall"])
+    clip_pos_texts: list[str] = field(default_factory=lambda: ["graffiti"])
+    clip_neg_texts: list[str] = field(default_factory=lambda: ["plain wall"])
     clip_pos_prob_threshold: float = 0.35
     clip_margin_over_neg: float = 0.05
     clip_crop_pad_frac: float = 0.08
@@ -108,7 +108,7 @@ class BiRefNetStageConfig:
     fast_path_enabled: bool = False
     fast_path_size: int = 512
     fast_path_dense_area_fraction: float = 0.30
-    fallback_thresholds: List[float] = field(default_factory=lambda: [0.45, 0.40, 0.55, 0.60])
+    fallback_thresholds: list[float] = field(default_factory=lambda: [0.45, 0.40, 0.55, 0.60])
     min_mask_area_fraction: float = 0.0005
     max_mask_area_fraction: float = 0.80
     max_component_count: int = 40
@@ -178,22 +178,12 @@ class NormalizationConfig:
     flip_profile_bins: int = 64
     flip_heuristic_weight: float = 1.0
     flip_template_weight: float = 1.0
-    flip_template_profile: List[float] = field(default_factory=list)
+    flip_template_profile: list[float] = field(default_factory=list)
     center_by_centroid: bool = True
     allow_upscale: bool = True
     antialias_downscale: bool = True
     downscale_blur_strength: float = 0.8
     output_threshold: float = 0.5
-
-
-@dataclass(frozen=True)
-class AverageTagForceDeformConfig:
-    enabled: bool = True
-    pattern: str = "*__05_tag_normalized_mask.png"
-    canvas_size: int = 512
-    out_dir_name: str = "average_tag_force_deform"
-    deform_profile: str = "aggressive_safe_v2"
-    deform_log_every_iters: int = 40
 
 
 @dataclass(frozen=True)
@@ -224,18 +214,17 @@ class PipelineConfig:
     birefnet: BiRefNetStageConfig
     postprocessing_cleanup: PostprocessingCleanupConfig
     normalization: NormalizationConfig
-    average_tag_force_deform: AverageTagForceDeformConfig
     average_tag_weighted_graph: AverageTagWeightedGraphConfig
     clip_gate: GateConfig = field(default_factory=default_clip_gate_config)
 
     def resolved_run_name(self) -> str:
         return self.run_name or datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    def to_json_dict(self) -> Dict[str, Any]:
+    def to_json_dict(self) -> dict[str, Any]:
         return _json_safe(asdict(self))
 
 
-def load_pipeline_config(config_path: Path, *, environment_overrides: bool = True) -> Tuple[PipelineConfig, Dict[str, Any]]:
+def load_pipeline_config(config_path: Path, *, environment_overrides: bool = True) -> tuple[PipelineConfig, dict[str, Any]]:
     raw = _load_yaml(config_path)
     base_dir = config_path.parent
 
@@ -244,7 +233,6 @@ def load_pipeline_config(config_path: Path, *, environment_overrides: bool = Tru
     birefnet_raw = raw.get("birefnet", {}) or {}
     post_raw = raw.get("postprocessing_cleanup", {}) or {}
     norm_raw = raw.get("normalization", {}) or {}
-    avg_force_raw = raw.get("average_tag_force_deform", {}) or {}
     avg_graph_raw = raw.get("average_tag_weighted_graph", {}) or {}
 
     pre_cfg = PreprocessingStageConfig(
@@ -420,14 +408,6 @@ def load_pipeline_config(config_path: Path, *, environment_overrides: bool = Tru
         downscale_blur_strength=float(norm_raw.get("downscale_blur_strength", 0.8)),
         output_threshold=float(norm_raw.get("output_threshold", 0.5)),
     )
-    avg_force_cfg = AverageTagForceDeformConfig(
-        enabled=bool(avg_force_raw.get("enabled", True)),
-        pattern=str(avg_force_raw.get("pattern", "*__05_tag_normalized_mask.png")),
-        canvas_size=int(avg_force_raw.get("canvas_size", 512)),
-        out_dir_name=str(avg_force_raw.get("out_dir_name", "average_tag_force_deform")),
-        deform_profile=str(avg_force_raw.get("deform_profile", "aggressive_safe_v2")),
-        deform_log_every_iters=int(avg_force_raw.get("deform_log_every_iters", 40)),
-    )
     avg_graph_cfg = AverageTagWeightedGraphConfig(
         enabled=bool(avg_graph_raw.get("enabled", True)),
         sample_count=int(avg_graph_raw.get("sample_count", 50)),
@@ -465,12 +445,11 @@ def load_pipeline_config(config_path: Path, *, environment_overrides: bool = Tru
         birefnet=birefnet_cfg,
         postprocessing_cleanup=post_cfg,
         normalization=norm_cfg,
-        average_tag_force_deform=avg_force_cfg,
         average_tag_weighted_graph=avg_graph_cfg,
     )
     return cfg, raw
 
 
-def write_json(path: Path, payload: Dict[str, Any]) -> None:
+def write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(_json_safe(payload), indent=2, sort_keys=True), encoding="utf-8")

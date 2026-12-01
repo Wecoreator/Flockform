@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
-from typing import Any, Dict
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -106,7 +106,7 @@ class NormalizationStage:
         # Positive score means "heavier towards bottom".
         return (bottom - top) + 0.5 * skew_like
 
-    def _orientation_score(self, normalized_soft: np.ndarray) -> tuple[float, Dict[str, Any]]:
+    def _orientation_score(self, normalized_soft: np.ndarray) -> tuple[float, dict[str, Any]]:
         profile = self._profile_from_soft(normalized_soft)
         bins = max(8, int(self.cfg.flip_profile_bins))
         prof_binned = self._resample_1d(profile, bins)
@@ -139,7 +139,7 @@ class NormalizationStage:
         self,
         normalized_soft: np.ndarray,
         output_threshold: float,
-    ) -> tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    ) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
         cand0_soft = np.clip(normalized_soft.astype(np.float32), 0.0, 1.0)
         cand180_soft = np.rot90(cand0_soft, 2).astype(np.float32)
         score0, score0_dbg = self._orientation_score(cand0_soft)
@@ -165,7 +165,7 @@ class NormalizationStage:
         }
         return chosen_soft, chosen_mask_u8, debug
 
-    def _choose_rotation_degrees(self, source_angle_deg: float, angle_confidence: float) -> tuple[float, Dict[str, Any]]:
+    def _choose_rotation_degrees(self, source_angle_deg: float, angle_confidence: float) -> tuple[float, dict[str, Any]]:
         target = float(self.cfg.major_axis_target_degrees)
         base_delta = self._wrap_degrees(target - float(source_angle_deg))
         offsets = [0.0]

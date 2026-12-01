@@ -9,7 +9,7 @@ a { color: inherit; }
 button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid #e77643; outline-offset: 3px; }
 header { height: 76px; padding: 0 32px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #dadfd7; }
 .brand { font-size: 27px; letter-spacing: -1.5px; font-weight: 800; text-decoration: none; }
-.brand span { font-weight: 400; }.brand sup { font-size: 10px; letter-spacing: 2px; font-weight: 500; margin-left: 8px; }
+.brand span { font-weight: 400; }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 410px; height: calc(100dvh - 76px); }
 .map-region { position: relative; min-height: 400px; }.map { position: absolute; inset: 0; }
 .map-hint { position: absolute; top: 22px; left: 22px; border-radius: 30px; padding: 13px 20px; background: #fffffff2; box-shadow: 0 2px 18px #1d33291a; font-size: 12px; pointer-events: none; }
@@ -69,3 +69,6 @@ details { margin-top: 24px; border-top: 1px solid #dce3d8; padding-top: 17px; fo
 .progress-meta { display: flex; justify-content: space-between; margin-top: 6px; font-size: 10px; color: #5f6d65; font-variant-numeric: tabular-nums; }
 @keyframes settle { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .final { animation: none; } .tile, .segments b { transition: none; } }
+
+.site-footer { margin-top: 24px; padding-top: 14px; border-top: 1px solid #dce3d8; font-size: 10px; line-height: 1.6; color: #728077; }
+.site-footer p { margin: 0; }

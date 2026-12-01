@@ -1,17 +1,25 @@
 /// <reference lib="webworker" />
-// Runs the server's own Python synthesis (numpy + OpenCV) inside Pyodide, off the main thread.
+// Runs Flockform's Python synthesis (numpy + OpenCV) inside Pyodide, off the main thread.
+// Flow: candidates (from the page) -> select_rows -> fetch the needed mask shards -> build_recipe -> render_png.
 import { loadPyodide, type PyodideInterface } from 'pyodide';
+import { loadMasks, type Candidate } from '../data';
 
 export type WorkerRequest = {
   type: 'run';
-  base: string;          // e.g. /pyodide/0.29.5/
-  codeUrl: string;       // server-provided zip of the synthesis modules
-  snapshot: unknown;     // masks + weights chosen by the server
+  base: string;          // Pyodide assets, e.g. https://host/Flockform/pyodide/0.29.5/
+  dataBase: string;      // static data dir, e.g. https://host/Flockform/data/
+  codeUrl: string;       // URL of the Python code zip
+  shardZoom: number;
+  candidates: Candidate[];
+  count: number;
+  settings: Record<string, unknown>;
 };
+export type Summary = { tag_count: number; photo_count: number; location_count: number; max_distance_km: number };
 export type WorkerMessage =
   | { type: 'progress'; stage: string; fraction: number }
   | { type: 'ready' }
-  | { type: 'done'; png: Uint8Array<ArrayBuffer> }
+  | { type: 'tiles'; tiles: string[] }
+  | { type: 'done'; png: Uint8Array<ArrayBuffer>; summary: Summary }
   | { type: 'error'; message: string };
 
 const post = (message: WorkerMessage, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(message, transfer);
@@ -51,27 +59,56 @@ async function boot(base: string, codeUrl: string) {
   py.runPython(`
 import sys, json
 sys.path.insert(0, '/work')
+from flockform.browser_recipe import select_rows, build_recipe
 from flockform.browser_synthesis import render_png
 
-def _run(payload_json):
-    return render_png(json.loads(payload_json), _js_progress)
+def _select(candidates_json, count, settings_json):
+    return json.dumps(select_rows(json.loads(candidates_json), count, json.loads(settings_json)))
+
+def _build(candidates_json, masks_json, count, settings_json):
+    try:
+        return json.dumps(build_recipe(json.loads(candidates_json), json.loads(masks_json), count, json.loads(settings_json)))
+    except ValueError as error:
+        return json.dumps({"error": str(error)})
+
+def _render(snapshot_json):
+    return render_png(json.loads(snapshot_json), _js_progress)
 `);
   post({ type: 'progress', stage: 'boot', fraction: 1 });
   engine = { py, codeUrl };
   return py;
 }
 
+function call(py: PyodideInterface, name: string, ...args: unknown[]) {
+  const fn = py.globals.get(name);
+  try { return fn(...args); } finally { fn.destroy(); }
+}
+
 self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   try {
-    const { base, codeUrl, snapshot } = event.data;
+    const { base, dataBase, codeUrl, shardZoom, candidates, count, settings: configSettings } = event.data;
     const py = await boot(base, codeUrl);
     post({ type: 'ready' });
-    const run = py.globals.get('_run');
-    const result = run(JSON.stringify(snapshot));
+    const settings = JSON.stringify({ ...configSettings, sample_count: count });
+    const candidatesJson = JSON.stringify(candidates);
+
+    post({ type: 'progress', stage: 'fetch', fraction: 0 });
+    const selected = JSON.parse(call(py, '_select', candidatesJson, count, settings) as string) as Candidate[];
+    if (selected.length < count) {
+      throw new Error(`Only ${selected.length} usable tags are available here. Choose fewer samples or another location.`);
+    }
+    const masks = await loadMasks(selected, shardZoom, dataBase, (fraction) => post({ type: 'progress', stage: 'fetch', fraction }));
+    post({ type: 'progress', stage: 'fetch', fraction: 1 });
+
+    const recipe = JSON.parse(call(py, '_build', candidatesJson, JSON.stringify(masks), count, settings) as string) as
+      { error?: string; snapshot: { sources: { normalized: string }[] }; summary: Summary };
+    if (recipe.error) throw new Error('Not enough usable tags are available here. Choose fewer samples or another location.');
+    post({ type: 'tiles', tiles: recipe.snapshot.sources.map((source) => source.normalized) });
+
+    const result = call(py, '_render', JSON.stringify(recipe.snapshot));
     const png = result.toJs() as Uint8Array<ArrayBuffer>;
     result.destroy();
-    run.destroy();
-    post({ type: 'done', png }, [png.buffer]);
+    post({ type: 'done', png, summary: recipe.summary }, [png.buffer]);
   } catch (error) {
     post({ type: 'error', message: error instanceof Error ? error.message : String(error) });
   }

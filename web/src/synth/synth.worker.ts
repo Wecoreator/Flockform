@@ -51,7 +51,7 @@ async function boot(base: string, codeUrl: string) {
   py.runPython(`
 import sys, json
 sys.path.insert(0, '/work')
-from src.browser_synthesis import render_png
+from flockform.browser_synthesis import render_png
 
 def _run(payload_json):
     return render_png(json.loads(payload_json), _js_progress)

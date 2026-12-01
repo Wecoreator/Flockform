@@ -18,9 +18,9 @@ import psycopg
 from psycopg import sql
 import pytest
 
-from src.asset_storage import PostgresOriginalStorage
-from src.database import ExtractionStore, StoredMask
-from src.migrate_storage import migrate_legacy
+from flockform.asset_storage import PostgresOriginalStorage
+from flockform.database import ExtractionStore, StoredMask
+from flockform.migrate_storage import migrate_legacy
 
 
 @pytest.fixture

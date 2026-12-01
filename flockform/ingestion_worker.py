@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Ingest images without running synthesis.")
-    parser.add_argument("--config", default="src/config.yaml")
+    parser.add_argument("--config", default="flockform/config.yaml")
     parser.add_argument("--stdin-images", action="store_true", help="Read one image path per line; reuse loaded models.")
     parser.add_argument("--no-progress", action="store_true", help="Disable console progress bars.")
     parser.add_argument("--verbose", action="store_true", help="Show detailed per-stage timing and HTTP logs.")
@@ -35,7 +35,7 @@ def parse_args(argv=None):
 def main(argv=None):
     args = parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
-    logging.getLogger("src.ingestion").setLevel(logging.INFO if args.verbose or args.no_progress else logging.WARNING)
+    logging.getLogger("flockform.ingestion").setLevel(logging.INFO if args.verbose or args.no_progress else logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.INFO if args.verbose else logging.WARNING)
     load_project_environment()
     config_path = Path(args.config).resolve()

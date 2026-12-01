@@ -7,12 +7,12 @@ from pathlib import Path
 import sys
 from typing import Optional, Sequence
 from uuid import uuid4
-from src.environment import load_project_environment
+from flockform.environment import load_project_environment
 
-from src.config import load_pipeline_config
-from src.artifacts import RunArtifactWriter
-from src.power import prevent_system_sleep
-from src.progress import timed_action
+from flockform.config import load_pipeline_config
+from flockform.artifacts import RunArtifactWriter
+from flockform.power import prevent_system_sleep
+from flockform.progress import timed_action
 
 
 logger = logging.getLogger(__name__)
@@ -58,7 +58,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             artifact_writer.write_run_metadata(config_path, raw_yaml)
 
         if args.latitude is not None:
-            from src.synthesis import SynthesisService
+            from flockform.synthesis import SynthesisService
             service = SynthesisService.from_environment(cfg, run_root)
             try:
                 report = service.run_at_location(args.latitude, args.longitude)
@@ -68,7 +68,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                                report["outputs"]["final_rendered_average_tag"],
                                 "journey": report["outputs"].get("journey")}), flush=True)
             return
-        from src.pipeline import GraffitiPipelineV2
+        from flockform.pipeline import GraffitiPipelineV2
         with timed_action(logger, "initialize pipeline"):
             pipeline = GraffitiPipelineV2(cfg=cfg, run_root=run_root, artifacts=artifact_writer)
         if args.stdin_images:

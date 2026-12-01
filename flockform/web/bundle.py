@@ -13,12 +13,12 @@ SYNTHESIS_MODULES = (
 
 
 def build_code_bundle(src_dir: Path | None = None) -> tuple[bytes, str]:
-    """Return (zip bytes, short digest). The zip unpacks to a stub `src` package."""
+    """Return (zip bytes, short digest). The zip unpacks to a stub `flockform` package."""
     src_dir = src_dir or Path(__file__).resolve().parents[1]
     out = BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
-        entries = [("src/__init__.py", b'"""Browser synthesis bundle."""\n')]
-        entries += [(f"src/{name}.py", (src_dir / f"{name}.py").read_bytes().replace(b"\r\n", b"\n"))
+        entries = [("flockform/__init__.py", b'"""Browser synthesis bundle."""\n')]
+        entries += [(f"flockform/{name}.py", (src_dir / f"{name}.py").read_bytes().replace(b"\r\n", b"\n"))
                     for name in SYNTHESIS_MODULES]
         for name, data in entries:
             info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))  # stable bytes -> stable digest

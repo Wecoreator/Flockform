@@ -47,10 +47,10 @@ class ReferencePipeline:
     def __init__(self, config_yaml, device="cpu", lookup=lambda digest, version: None,
                   high_resolution_loader=None, max_source_pixels=100_000_000,
                   native_cache_lookup=None):
-        from src.config import load_pipeline_config
-        from src.artifacts import RunArtifactWriter
-        from src.ingestion import IngestionService
-        self.temp = tempfile.TemporaryDirectory(prefix="avggraffiti-")
+        from flockform.config import load_pipeline_config
+        from flockform.artifacts import RunArtifactWriter
+        from flockform.ingestion import IngestionService
+        self.temp = tempfile.TemporaryDirectory(prefix="flockform-")
         path = Path(self.temp.name)/"config.yaml"
         path.write_text(config_yaml, encoding="utf-8")
         cfg,_ = load_pipeline_config(path,environment_overrides=False)
@@ -168,13 +168,13 @@ class ReferencePipeline:
         stores, crop buffers, temporary files and result state are not shared.
         """
         child = copy(self)
-        child.temp = tempfile.TemporaryDirectory(prefix='avggraffiti-stage-')
+        child.temp = tempfile.TemporaryDirectory(prefix='flockform-stage-')
         child.store = DeferredStore(self.store.lookup)
         child.crops, child.pending_crops = [], []
         child.high_resolution_bytes = None
         child.service = copy(self.service)
         child.service.run_root = Path(child.temp.name)
-        from src.artifacts import RunArtifactWriter
+        from flockform.artifacts import RunArtifactWriter
         child.service.artifacts = RunArtifactWriter(child.service.cfg, Path(child.temp.name))
         child.service.store = child.service.store_override = child.store
         child.service.photo_ids = []

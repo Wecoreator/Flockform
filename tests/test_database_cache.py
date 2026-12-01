@@ -10,14 +10,14 @@ from PIL import Image
 import psycopg
 import pytest
 
-from src.artifacts import RunArtifactWriter
-from src.config import load_pipeline_config
-from src.database import ExtractionStore, StoredMask, processing_version
-from src.pipeline import GraffitiPipelineV2
+from flockform.artifacts import RunArtifactWriter
+from flockform.config import load_pipeline_config
+from flockform.database import ExtractionStore, StoredMask, processing_version
+from flockform.pipeline import GraffitiPipelineV2
 
 
 def test_cache_hit_restores_masks_without_initializing_models():
-    cfg, _ = load_pipeline_config(Path(__file__).resolve().parents[1] / "src/config.yaml")
+    cfg, _ = load_pipeline_config(Path(__file__).resolve().parents[1] / "flockform/config.yaml")
     cfg = replace(cfg, debug=True)
     mask = np.array([[0, 255], [255, 0]], dtype=np.uint8)
     stored = StoredMask.from_arrays(2, [0, 0, 2, 2], mask, mask, mask, {
@@ -31,7 +31,7 @@ def test_cache_hit_restores_masks_without_initializing_models():
         Image.fromarray(np.full((2, 2, 3), 127, dtype=np.uint8)).save(image)
         original = image.read_bytes()
         with patch.dict("os.environ", {"DATABASE_URL": "postgresql://localhost/cache"}):
-            with patch("src.database.ExtractionStore") as store_class:
+            with patch("flockform.database.ExtractionStore") as store_class:
                 store = store_class.return_value
                 store.load.return_value = ({"tag_count": 1, "tags": [{"index": 2}]}, [stored])
                 writer = RunArtifactWriter(cfg, root / "run")
@@ -47,7 +47,7 @@ def test_cache_hit_restores_masks_without_initializing_models():
 
 
 def test_unreachable_database_fails_fast_with_actionable_error():
-    with patch("src.database.psycopg.connect", side_effect=psycopg.OperationalError("unreachable")) as connect:
+    with patch("flockform.database.psycopg.connect", side_effect=psycopg.OperationalError("unreachable")) as connect:
         with pytest.raises(ConnectionError, match="DATABASE_URL host, port and credentials"):
             ExtractionStore("postgresql://localhost:5433/graffiti_results")
         assert connect.call_count == 2

@@ -305,8 +305,8 @@ function App() {
       {config && data ? <MapView config={config} data={data} pin={pin} reachKm={reachKm} onPin={pick} />
         : <div className="map-placeholder">{error || 'Loading the atlas…'} {error && <button onClick={() => setReload((n) => n + 1)}>Retry</button>}</div>}
       <aside>
-        <h1>What does a<br />place look like?</h1>
-        <p className="intro">Drop a pin. Discover a new mark shaped by the graffiti around it.</p>
+        <h1>What does an average graffiti look like?</h1>
+        <p className="intro">Drop a pin. Discover a new tag shaped by the real graffitis on the street around it.</p>
         <details className="advanced-settings"><summary>Advanced settings</summary>
         <form onSubmit={enterCoordinates} className="coordinates">
           <label>Latitude<input type="text" inputMode="decimal" autoComplete="off" value={latitude} onChange={(e) => setLatitude(e.target.value)} placeholder="52.520000" required /></label>

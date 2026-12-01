@@ -1,1 +1,1 @@
-"""Public synthesis service. Ingestion and source assets are never HTTP resources."""
+"""Static site support: data export, Pyodide code bundle and the selection reference spec."""

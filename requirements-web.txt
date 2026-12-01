@@ -1,4 +1,0 @@
--r requirements-synthesis.txt
-fastapi>=0.115,<1
-uvicorn[standard]>=0.30,<1
-psycopg-pool>=3.2,<4

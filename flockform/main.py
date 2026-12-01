@@ -3,24 +3,24 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-from pathlib import Path
 import sys
-from typing import Optional, Sequence
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Optional
 from uuid import uuid4
-from flockform.environment import load_project_environment
 
-from flockform.config import load_pipeline_config
 from flockform.artifacts import RunArtifactWriter
+from flockform.config import load_pipeline_config
+from flockform.environment import load_project_environment
 from flockform.power import prevent_system_sleep
 from flockform.progress import timed_action
-
 
 logger = logging.getLogger(__name__)
 
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Refactored v2 graffiti pipeline.")
-    parser.add_argument("--config", type=str, default="config.yaml", help="Path to v2 pipeline config.")
+    parser = argparse.ArgumentParser(description="Flockform graffiti pipeline.")
+    parser.add_argument("--config", type=str, default="config.yaml", help="Path to the pipeline config.")
     parser.add_argument("--stdin-images", action="store_true",
                         help="Keep models loaded; read one image path per line from stdin and extract each upload.")
     parser.add_argument("--latitude", type=float, help="Generate from nearest geotagged database images.")
@@ -68,9 +68,9 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                                report["outputs"]["final_rendered_average_tag"],
                                 "journey": report["outputs"].get("journey")}), flush=True)
             return
-        from flockform.pipeline import GraffitiPipelineV2
+        from flockform.pipeline import GraffitiPipeline
         with timed_action(logger, "initialize pipeline"):
-            pipeline = GraffitiPipelineV2(cfg=cfg, run_root=run_root, artifacts=artifact_writer)
+            pipeline = GraffitiPipeline(cfg=cfg, run_root=run_root, artifacts=artifact_writer)
         if args.stdin_images:
             logger.info("Upload worker ready; waiting for image paths on stdin")
             for line in sys.stdin:

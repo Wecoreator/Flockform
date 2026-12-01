@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import copy
+
 import cv2
 import numpy as np
+
 from .average_tag_graph import _resample_curve_to_points
+
 
 def points(edge: dict, count: int = 32) -> np.ndarray:
     return _resample_curve_to_points(np.asarray(edge["path_xy"], np.float32), n_points=count)

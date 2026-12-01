@@ -1,10 +1,11 @@
 """Batched pre-BiRefNet semantic gate, borrowing the detector's CLIP model."""
-from .clip_gate_config import GateConfig, POSITIVE_TEXTS, NEGATIVE_TEXTS
-
 import numpy as np
-from PIL import Image, ImageOps
 import torch
 import torch.nn.functional as F
+from PIL import Image, ImageOps
+
+from .clip_gate_config import NEGATIVE_TEXTS, POSITIVE_TEXTS, GateConfig
+
 
 def decide_summary(positive, negative, best_negative, config):
     """Bypass the strongest blank-wall margin, not the positive similarity floor."""

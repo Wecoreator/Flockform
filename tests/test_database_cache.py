@@ -1,19 +1,19 @@
-from hashlib import sha256
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import cv2
 import numpy as np
-from PIL import Image
 import psycopg
 import pytest
+from PIL import Image
 
 from flockform.artifacts import RunArtifactWriter
 from flockform.config import load_pipeline_config
 from flockform.database import ExtractionStore, StoredMask, processing_version
-from flockform.pipeline import GraffitiPipelineV2
+from flockform.pipeline import GraffitiPipeline
 
 
 def test_cache_hit_restores_masks_without_initializing_models():
@@ -35,7 +35,7 @@ def test_cache_hit_restores_masks_without_initializing_models():
                 store = store_class.return_value
                 store.load.return_value = ({"tag_count": 1, "tags": [{"index": 2}]}, [stored])
                 writer = RunArtifactWriter(cfg, root / "run")
-                pipeline = GraffitiPipelineV2(cfg, root / "run", writer)
+                pipeline = GraffitiPipeline(cfg, root / "run", writer)
                 assert pipeline.preprocessing_stage is None
                 output = pipeline.process_image(image, image_id="upload_1")
                 store.load.assert_called_once_with(sha256(original).hexdigest(), processing_version(cfg), original)

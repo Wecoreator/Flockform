@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -11,9 +10,9 @@ def ensure_dir(p: Path) -> None:
     p.mkdir(parents=True, exist_ok=True)
 
 
-def iter_images(in_dir: Path) -> List[Path]:
+def iter_images(in_dir: Path) -> list[Path]:
     exts = ("*.jpg", "*.jpeg", "*.png", "*.webp", "*.bmp", "*.tif", "*.tiff")
-    paths: List[Path] = []
+    paths: list[Path] = []
     for e in exts:
         paths.extend(in_dir.glob(e))
     return sorted(paths)
@@ -57,7 +56,7 @@ def draw_boxes_with_scores(
     image_rgb_uint8: np.ndarray,
     boxes_xyxy: np.ndarray,
     scores: np.ndarray | None = None,
-    labels: List[str] | None = None,
+    labels: list[str] | None = None,
     width: int = 3,
 ) -> np.ndarray:
     pil = Image.fromarray(image_rgb_uint8)

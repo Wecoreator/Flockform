@@ -1,12 +1,52 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "flockform"
 version = "0.1.0"
+description = "Average graffiti tags computed from geotagged photos: GPU ingestion pipeline, synthesis CLI and a static website."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Paul Ammann" }]
 requires-python = ">=3.12,<3.14"
-dependencies = ["numpy", "Pillow", "opencv-python-headless", "PyYAML", "tqdm", "psycopg[binary]>=3.1", "python-dotenv", "torch>=2.6", "torchvision", "transformers>=4.45,<5", "huggingface-hub", "safetensors", "einops", "kornia", "timm", "requests"]
+# Base install = synthesis and static export (no GPU stack).
+dependencies = [
+    "numpy",
+    "Pillow",
+    "opencv-python-headless",
+    "PyYAML",
+    "tqdm",
+    "psycopg[binary]>=3.1",
+    "python-dotenv",
+]
+
+[project.optional-dependencies]
+# Offline ingestion pipeline (GroundingDINO + CLIP + BiRefNet). Pin matched versions with
+# docker/constraints-ingestion.txt.
+ingestion = [
+    "torch>=2.6",
+    "torchvision",
+    "transformers>=4.45,<6",
+    "huggingface-hub",
+    "safetensors",
+    "einops",
+    "kornia",
+    "timm",
+    "requests",
+]
+dev = ["pytest", "ruff"]
+
+[project.urls]
+Homepage = "https://github.com/Wecoreator/Flockform"
+Repository = "https://github.com/Wecoreator/Flockform"
+Issues = "https://github.com/Wecoreator/Flockform/issues"
+
+[project.scripts]
+flockform-ingest = "flockform.ingestion_worker:main"
+flockform-synthesize = "flockform.synthesis_worker:main"
+flockform-export = "flockform.web.export_static:main"
+flockform-pipeline = "flockform.main:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
@@ -14,3 +54,20 @@ include = ["flockform", "flockform.*"]
 
 [tool.setuptools.package-data]
 flockform = ["config.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["web"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+    "E501",   # long lines: the codebase has many SQL/text literals; formatting is not enforced
+    "E701", "E702", "E731", "E741",
+    "B008", "B905",
+    "UP007", "UP045",
+]

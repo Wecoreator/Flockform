@@ -5,14 +5,13 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-from pathlib import Path
 import sys
+from pathlib import Path
 from uuid import uuid4
-
-from .environment import load_project_environment
 
 from .artifacts import RunArtifactWriter
 from .config import load_pipeline_config
+from .environment import load_project_environment
 from .ingestion import IngestionService
 from .power import prevent_system_sleep
 

@@ -1,9 +1,9 @@
 """Console timing for single operations alongside tqdm's multi-item progress."""
 
-from contextlib import contextmanager
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from time import perf_counter
-from typing import Iterator
 
 
 @contextmanager

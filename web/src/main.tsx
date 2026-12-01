@@ -300,7 +300,7 @@ function App() {
   const buttonLabel = busy ? (run ? 'Building your mark…' : 'Working…') : 'Generate average graffiti';
 
   return <div className="app">
-    <header><a className="brand" href={import.meta.env.BASE_URL}><img src={`${BRAND}logo-primary.svg`} alt="Flockform" /></a></header>
+    <header><a className="brand" href={import.meta.env.BASE_URL}><img src={`${BRAND}header-logo.png`} alt="Flockform" /></a></header>
     <main>
       {config && data ? <MapView config={config} data={data} pin={pin} reachKm={reachKm} onPin={pick} />
         : <div className="map-placeholder">{error || 'Loading the atlas…'} {error && <button onClick={() => setReload((n) => n + 1)}>Retry</button>}</div>}

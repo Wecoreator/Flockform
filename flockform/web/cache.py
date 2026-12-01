@@ -4,11 +4,8 @@ from dataclasses import asdict
 from hashlib import sha256
 import json
 
-from flockform.database import NearbyMask, location_weights
-
-# Bump whenever graph construction, synthesis or rendering semantics change.
-# v2: synthesis runs in the visitor's browser, so the server runtime is no longer part of the key.
-SYNTHESIS_VERSION = "web-weighted-graph-v2"
+from flockform.browser_recipe import SYNTHESIS_VERSION, snapshot_from_sources, summary_from_rows
+from flockform.database import NearbyMask
 
 
 def make_recipe(rows: list[NearbyMask], cfg) -> tuple[str, dict, dict]:
@@ -33,15 +30,13 @@ def recipe_key(rows: list[NearbyMask], cfg) -> str:
 
 
 def recipe_snapshot(rows: list[NearbyMask], cfg) -> dict:
-    weights = location_weights([r.distance_km for r in rows], cfg.distance_scale_km,
-                               cfg.distance_weight_floor).tolist()
-    return {"version": SYNTHESIS_VERSION, "settings": asdict(cfg), "weights": weights,
-            "sources": [{"normalized": base64.b64encode(r.normalized_png).decode(),
-                         "skeleton": base64.b64encode(r.skeleton_png).decode(),
-                         "color_rgb": r.color_rgb} for r in rows]}
+    return snapshot_from_sources(
+        asdict(cfg), [r.distance_km for r in rows],
+        [{"normalized": base64.b64encode(r.normalized_png).decode(),
+          "skeleton": base64.b64encode(r.skeleton_png).decode(),
+          "color_rgb": r.color_rgb} for r in rows])
 
 
 def recipe_summary(rows: list[NearbyMask]) -> dict:
-    return {"tag_count": len(rows), "photo_count": len({r.image_id for r in rows}),
-            "location_count": len({(r.latitude, r.longitude) for r in rows}),
-            "max_distance_km": round(max(r.distance_km for r in rows), 3)}
+    return summary_from_rows([r.image_id for r in rows], [(r.latitude, r.longitude) for r in rows],
+                             [r.distance_km for r in rows])

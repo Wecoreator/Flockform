@@ -1,0 +1,25 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Share link
+      description: If it is about a generated mark, paste the share link (it contains the location and tag count).
+  - type: input
+    id: environment
+    attributes:
+      label: Browser / OS / Python version
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or console output
+      render: text

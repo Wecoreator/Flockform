@@ -198,6 +198,7 @@ def test_ingestion_progress_can_be_disabled(tmp_path, capsys):
 
 
 def test_ingestion_model_setup_progress_has_four_real_stages(tmp_path):
+    pytest.importorskip("torch")
     with patch.dict("os.environ", {"DATABASE_URL": ""}):
         service = IngestionService(replace(config(), debug=True), tmp_path, Mock())
     context = Mock()

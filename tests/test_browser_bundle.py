@@ -1,6 +1,5 @@
 """The Pyodide code bundle and the native render of a recipe snapshot."""
 import base64
-import json
 import zipfile
 from dataclasses import asdict
 from io import BytesIO
@@ -28,13 +27,21 @@ def test_code_bundle_is_deterministic_and_complete():
     assert not any(part in name for name in names for part in ("storage", "ingestion", "config", "web"))
 
 
-def test_committed_site_bundles_match_synthesis_source():
+def test_site_build_updates_bundle_without_changing_other_data(tmp_path):
+    import json
+    import runpy
+
+    script = Path(__file__).resolve().parents[1] / "web" / "scripts" / "build-code-bundle.py"
+    (tmp_path / "config.json").write_text(json.dumps({"code_url": "code-old.zip", "sample_count": 50}))
+    (tmp_path / "code-old.zip").write_bytes(b"old")
+    (tmp_path / "index.json").write_text("data")
+    runpy.run_path(str(script))["update_bundle"](tmp_path)
     data, digest = build_code_bundle()
-    root = Path(__file__).resolve().parents[1] / "web"
-    for directory in (root / "public" / "data", root / "demo-data"):
-        config = json.loads((directory / "config.json").read_text(encoding="utf-8"))
-        assert config["code_url"] == f"code-{digest}.zip"
-        assert (directory / config["code_url"]).read_bytes() == data
+    config = json.loads((tmp_path / "config.json").read_text())
+    assert config == {"code_url": f"code-{digest}.zip", "sample_count": 50}
+    assert (tmp_path / config["code_url"]).read_bytes() == data
+    assert not (tmp_path / "code-old.zip").exists()
+    assert (tmp_path / "index.json").read_text() == "data"
 
 
 def test_browser_render_png_produces_512_png():

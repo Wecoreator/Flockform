@@ -59,7 +59,9 @@ web/public/data/
 ```
 
 The export deletes old shards and old `code-*.zip` files in the output directory before it
-writes new ones. Commit `web/public/data/` to `master` so the deployment workflow can build
+writes new ones. The website build also regenerates the code zip from the current source in its
+output directory, without changing the exported data. Python must be available on PATH, or set
+`FLOCKFORM_PYTHON` to its executable. Commit `web/public/data/` to `master` so the deployment workflow can build
 the site with the current public data.
 
 Check the printed summary (photo, tag and shard counts and file sizes). A site typically

@@ -93,12 +93,11 @@ Dev server URLs use base `/`; builds and `npm run preview` use `/Flockform/` unl
 | You changed | What to do |
 | --- | --- |
 | React, CSS, TypeScript in `web/src/` | Save; Vite reloads the browser. |
-| Python modules used by synthesis (`SYNTHESIS_MODULES` and `SYNTHESIS_PACKAGES` in `flockform/web/bundle.py`) | The browser runs a zip built by the export. Rebuild the data (`npm run export`, or regenerate the demo data) and reload. Bump `SYNTHESIS_VERSION` in `flockform/synthesis/recipe.py` when graph construction, synthesis or rendering semantics change. |
+| Python modules used by synthesis (`SYNTHESIS_MODULES` and `SYNTHESIS_PACKAGES` in `flockform/web/bundle.py`) | The production build packages the current source automatically; Python must be available on PATH (or set `FLOCKFORM_PYTHON`). For the development server, regenerate the data bundle and reload. Bump `SYNTHESIS_VERSION` in `flockform/synthesis/recipe.py` when graph construction, synthesis or rendering semantics change. |
 | Extraction (ingestion) behaviour | Bump `EXTRACTION_ALGORITHM_VERSION` in `flockform/storage/database.py` so stored results are not reused as if nothing changed. |
 | `web/src/data.ts` or `flockform/web/static_selection.py` | Change both and run `npm test`; they must stay identical. |
 
-Regenerate the committed demo data after changing the synthesis modules, so the bundled
-code zip matches the source:
+To refresh the demo data bundle for the development server:
 
 ```bash
 python -m flockform.web.export_static --demo --out web/demo-data

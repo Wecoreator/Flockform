@@ -1,6 +1,7 @@
 import { cpSync, existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import pyodidePackage from './node_modules/pyodide/package.json';
@@ -37,9 +38,13 @@ function flockformData(): Plugin {
         + 'to create it, or build with demo data: FLOCKFORM_DEMO=1 npm run build');
     },
     closeBundle() {
-      if (!demoOnly) return;
-      rmSync(join(outDir, 'data'), { recursive: true, force: true });
-      cpSync(demoData, join(outDir, 'data'), { recursive: true });
+      if (demoOnly) {
+        rmSync(join(outDir, 'data'), { recursive: true, force: true });
+        cpSync(demoData, join(outDir, 'data'), { recursive: true });
+      }
+      const result = spawnSync(process.env.FLOCKFORM_PYTHON ?? 'python',
+        [join(root, 'scripts', 'build-code-bundle.py'), join(outDir, 'data')], { stdio: 'inherit' });
+      if (result.error || result.status !== 0) this.error(`Could not build browser synthesis bundle: ${result.error ?? result.status}`);
     },
   };
 }

@@ -1,7 +1,7 @@
 import logging
 import unittest
 
-from src.progress import StageProgress, timed_action
+from flockform.progress import StageProgress, timed_action
 
 
 class _Bar:

@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Synthesize graffiti from completed extractions.")
-    parser.add_argument("--config", default="src/config.yaml")
+    parser.add_argument("--config", default="flockform/config.yaml")
     parser.add_argument("--latitude", type=float)
     parser.add_argument("--longitude", type=float)
     parser.add_argument("--photo-ids", nargs="+", type=int, help="Photo IDs returned by ingestion.")

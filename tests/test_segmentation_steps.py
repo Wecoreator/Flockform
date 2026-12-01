@@ -4,8 +4,8 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from src.config import BiRefNetStageConfig
-from src.segmentation import BiRefNetCropStage, _drain
+from flockform.config import BiRefNetStageConfig
+from flockform.segmentation import BiRefNetCropStage, _drain
 
 
 class Segmenter:

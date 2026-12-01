@@ -9,8 +9,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from src.average_tag_force_deform import run_average_tag_force_deform_for_run
-from src.average_tag_graph import (
+from flockform.average_tag_force_deform import run_average_tag_force_deform_for_run
+from flockform.average_tag_graph import (
     _compute_distance_matrix,
     _prune_short_skeleton_spurs,
     _trace_embedded_graph_from_skeleton,

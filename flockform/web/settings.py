@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 @dataclass(frozen=True)
 class WebSettings:
     database_url: str
-    config_path: Path = Path("src/config.yaml")
+    config_path: Path = Path("flockform/config.yaml")
     frontend_dir: Path = Path("web/dist")
     max_radius_km: float = 10.0
     cache_days: float | None = 7   # None = results never expire
@@ -49,14 +49,14 @@ class WebSettings:
 
     @classmethod
     def from_environment(cls):
-        from src.environment import load_project_environment
+        from flockform.environment import load_project_environment
         load_project_environment()
         dsn = os.environ.get("DATABASE_URL")
         if not dsn:
             raise ValueError("DATABASE_URL is required")
         return cls(
             database_url=dsn,
-            config_path=Path(os.getenv("WEB_CONFIG", "src/config.yaml")),
+            config_path=Path(os.getenv("WEB_CONFIG", "flockform/config.yaml")),
             frontend_dir=Path(os.getenv("WEB_FRONTEND_DIR", "web/dist")),
             max_radius_km=float(os.getenv("WEB_MAX_RADIUS_KM", "10")),
             result_token_seconds=int(os.getenv("WEB_RESULT_TOKEN_SECONDS", "1800")),

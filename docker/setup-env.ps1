@@ -14,7 +14,7 @@ function New-Secret {
 }
 
 $contents = [IO.File]::ReadAllText((Join-Path $root ".env.docker.example"))
-foreach ($key in @("POSTGRES_PASSWORD", "INGESTION_DB_PASSWORD", "WEB_DB_PASSWORD", "SYNTHESIS_DB_PASSWORD", "WEB_RATE_LIMIT_SECRET")) {
+foreach ($key in @("POSTGRES_PASSWORD", "INGESTION_DB_PASSWORD", "SYNTHESIS_DB_PASSWORD")) {
     $secret = New-Secret
     $contents = [regex]::Replace($contents, "(?m)^$key=.*$", "$key=$secret")
 }

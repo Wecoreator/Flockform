@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from hashlib import sha256
 import json
 import logging
 import math
 import os
+from dataclasses import asdict, dataclass
+from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -16,11 +16,11 @@ import numpy as np
 import psycopg
 from psycopg import sql
 
+from .asset_storage import AssetReference, OriginalStorage, PostgresOriginalStorage, verify_original
 from .config import PipelineConfig
 from .image_metadata import extract_image_metadata
-from .asset_storage import AssetReference, OriginalStorage, PostgresOriginalStorage, verify_original
-from .storage_schema import SCHEMA_SQL
 from .selection import location_weights, select_location_tags  # noqa: F401  (re-exported)
+from .storage_schema import SCHEMA_SQL
 
 logger = logging.getLogger(__name__)
 CONNECT_TIMEOUT_SECONDS = 5
@@ -33,7 +33,7 @@ def extraction_config(cfg: PipelineConfig) -> dict:
     stages = {name: asdict(getattr(cfg, name)) for name in (
         "preprocessing", "proposals", "birefnet", "postprocessing_cleanup", "normalization")}
     stages["preprocessing"].pop("export_features", None)
-    from .clip_gate_config import POSITIVE_TEXTS, NEGATIVE_TEXTS
+    from .clip_gate_config import NEGATIVE_TEXTS, POSITIVE_TEXTS
     stages['clip_gate'] = {**asdict(cfg.clip_gate), 'algorithm': 'whole-crop-cosine-v1',
         'positive_texts': list(POSITIVE_TEXTS),
         'negative_texts': list(NEGATIVE_TEXTS) + list(cfg.clip_gate.additional_negative_texts)}
@@ -110,7 +110,7 @@ class ExtractionStore:
         store.original_backends = {"postgres": store.originals}
         return store
 
-    def __init__(self, dsn: str, *, allow_legacy: bool = False, initialize_schema: bool | None = None):
+    def __init__(self, dsn: str, *, initialize_schema: bool | None = None):
         self.dsn = dsn
         if initialize_schema is None:
             initialize_schema = os.getenv("DATABASE_SCHEMA_MANAGED") != "1"
@@ -122,8 +122,6 @@ class ExtractionStore:
                 "PostgreSQL connection failed (5s timeout); check DATABASE_URL host, port and credentials"
             ) from exc
         try:
-            if not allow_legacy and self.conn.execute("SELECT to_regclass('processed_images')").fetchone()[0]:
-                raise RuntimeError("Legacy storage detected. Back up PostgreSQL, then run python -m flockform.migrate_storage --drop-legacy --confirm-backup")
             logger.info("Connected to PostgreSQL; checking extraction tables")
             if initialize_schema:
                 with self.conn.transaction():
@@ -299,10 +297,6 @@ class ExtractionStore:
             raise KeyError(photo_id)
         reference = AssetReference(row[0], row[1], row[2].strip(), row[3], row[4])
         backend = self.original_backends.get(reference.backend)
-        if backend is None and reference.backend == "mapillary":
-            from .mapillary_storage import MapillaryOriginalStorage
-            backend = MapillaryOriginalStorage()
-            self.original_backends["mapillary"] = backend
         if backend is None:
             raise ValueError(f"No original storage adapter installed for {reference.backend!r}")
         original = backend.get(reference)

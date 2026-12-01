@@ -1,8 +1,0 @@
--r requirements-common.txt
-torch
-torchvision
-transformers
-huggingface-hub
-einops
-kornia
-timm

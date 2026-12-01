@@ -21,15 +21,60 @@ Tile of a photo (standard slippy map, computed from the ROUNDED lat/lon stored i
 """
 import argparse
 import base64
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 import json
 import math
+import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 SHARD_ZOOM = 10
 FORMAT = 1
 MAX_LATITUDE = 85.0511287798
+# Public OSM-derived service, not the community OSM tile servers.
+DEFAULT_MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
+
+
+def _packaged_config() -> Path:
+    from flockform import config_path
+    return Path(str(config_path()))
+
+
+@dataclass(frozen=True)
+class ExportSettings:
+    """Inputs of the export. From the environment: DATABASE_URL (required),
+    FLOCKFORM_CONFIG, FLOCKFORM_MAX_RADIUS_KM and FLOCKFORM_MAP_STYLE_URL."""
+    database_url: str
+    config_path: Path = field(default_factory=_packaged_config)
+    max_radius_km: float = 10.0
+    map_style_url: str = DEFAULT_MAP_STYLE_URL
+
+    def __post_init__(self):
+        database = urlsplit(self.database_url)
+        if database.scheme not in ("postgresql", "postgres") or not database.hostname:
+            raise ValueError("DATABASE_URL must be a PostgreSQL URL with a host")
+        if not database.path.strip("/") or "/" in database.path.lstrip("/"):
+            raise ValueError("DATABASE_URL must specify a database name")
+        if not math.isfinite(self.max_radius_km) or not 0 < self.max_radius_km <= 1000:
+            raise ValueError("FLOCKFORM_MAX_RADIUS_KM must be in (0, 1000]")
+        style = urlsplit(self.map_style_url)
+        if style.scheme != "https" or not style.netloc:
+            raise ValueError("FLOCKFORM_MAP_STYLE_URL must be a public HTTPS map style URL")
+
+    @classmethod
+    def from_environment(cls):
+        from flockform.environment import load_project_environment
+        load_project_environment()
+        dsn = os.environ.get("DATABASE_URL")
+        if not dsn:
+            raise ValueError("DATABASE_URL is required")
+        return cls(
+            database_url=dsn,
+            config_path=Path(os.getenv("FLOCKFORM_CONFIG") or _packaged_config()),
+            max_radius_km=float(os.getenv("FLOCKFORM_MAX_RADIUS_KM", "10")),
+            map_style_url=os.getenv("FLOCKFORM_MAP_STYLE_URL", DEFAULT_MAP_STYLE_URL),
+        )
 
 
 def tile_for(lat: float, lon: float, zoom: int = SHARD_ZOOM) -> tuple[int, int]:
@@ -47,7 +92,7 @@ def _dump(path: Path, data) -> int:
 
 
 class DatabaseSource:
-    """Read-only view of the extraction tables (same joins as WebSources._fetch_masks)."""
+    """Read-only view of the extraction tables."""
 
     def __init__(self, dsn: str):
         import psycopg
@@ -119,8 +164,8 @@ def export(source, out: Path, config: dict, decimals: int | None = 4) -> dict:
     return config
 
 
-def site_config(cfg, web, sample_count: int | None = None) -> dict:
-    """What the frontend used to get from /api/config, minus server-only fields."""
+def site_config(cfg, web: ExportSettings, sample_count: int | None = None) -> dict:
+    """The frontend's config.json content (sample count, radius, map style, synthesis settings)."""
     graph = cfg.average_tag_weighted_graph
     if sample_count:
         graph = replace(graph, sample_count=sample_count)
@@ -137,14 +182,13 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     from flockform.config import load_pipeline_config
-    from flockform.web.settings import WebSettings
     if args.demo:
         from flockform.web.demo_data import DemoSource
-        web = WebSettings("postgresql://demo.invalid/demo")
+        web = ExportSettings("postgresql://demo.invalid/demo")
         cfg, _ = load_pipeline_config(web.config_path)
         export(DemoSource(), args.out, site_config(cfg, web, sample_count=6), decimals=4)
         return
-    web = WebSettings.from_environment()
+    web = ExportSettings.from_environment()
     cfg, _ = load_pipeline_config(web.config_path)
     source = DatabaseSource(web.database_url)
     try:

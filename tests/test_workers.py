@@ -1,21 +1,21 @@
 """Independent worker boundaries and their JSON handoff contracts."""
 
-from dataclasses import replace
-from io import StringIO
 import json
-from pathlib import Path
 import subprocess
 import sys
+from dataclasses import replace
+from io import StringIO
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import numpy as np
-from PIL import Image
 import pytest
+from PIL import Image
 
+from flockform import ingestion_worker, synthesis_worker
 from flockform.artifacts import RunArtifactWriter
 from flockform.config import load_pipeline_config
 from flockform.ingestion import IngestionService
-from flockform import ingestion_worker, synthesis_worker
 from flockform.synthesis import SynthesisService
 
 ROOT = Path(__file__).resolve().parents[1]

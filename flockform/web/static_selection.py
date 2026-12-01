@@ -7,13 +7,63 @@ The TypeScript port mirrors this file function by function. It works on the expo
      "photos": [[photo_id, lat, lon], ...],      # only photos with >= 1 usable tag
      "tags":   [[photo_row, tag_index], ...]}    # photo_row indexes into "photos"
 
-`candidates()` reproduces the SQL of `WebSources.nearby`; feed its rows to
+`candidates()` reproduces the PostGIS nearest-photo query (kept as an inline SQL reference in
+tests/test_static_export.py, enabled with FLOCKFORM_PARITY_DB=1); feed its rows to
 `flockform.browser_recipe.build_recipe` (or `select_location_tags`) for the final pick.
 """
 import math
 
-from flockform.web.sources import (LOCAL_COVERAGE_LEVEL, MERCATOR_HALF_WORLD, MERCATOR_WORLD,
-                                   coverage_grid, project, snap_selection_point, unproject)
+MERCATOR_RADIUS = 6378137.0
+MERCATOR_HALF_WORLD = math.pi * MERCATOR_RADIUS
+MERCATOR_WORLD = 2 * MERCATOR_HALF_WORLD
+MERCATOR_MAX_LATITUDE = math.degrees(math.atan(math.sinh(math.pi)))
+LOCAL_COVERAGE_LEVEL = 14
+SELECTION_CELL_METRES = 10.0
+EARTH_RADIUS_METRES = 6371008.8
+
+
+def snap_selection_point(latitude: float, longitude: float) -> tuple[float, float]:
+    """Use a stable ~10m cell centre; account for shrinking longitude at high latitudes."""
+    latitude_bands = math.ceil(math.pi * EARTH_RADIUS_METRES / SELECTION_CELL_METRES)
+    band = min(latitude_bands - 1, max(0, math.floor((latitude + 90) / 180 * latitude_bands)))
+    snapped_latitude = -90 + (band + 0.5) * 180 / latitude_bands
+    longitude_cells = max(1, round(2 * math.pi * EARTH_RADIUS_METRES *
+                                   math.cos(math.radians(snapped_latitude)) / SELECTION_CELL_METRES))
+    # +180 and -180 describe the same meridian and must select the same cell.
+    wrapped_longitude = (longitude + 180) % 360
+    column = min(longitude_cells - 1, math.floor(wrapped_longitude / 360 * longitude_cells))
+    snapped_longitude = -180 + (column + 0.5) * 360 / longitude_cells
+    return snapped_latitude, snapped_longitude
+
+
+def project(longitude, latitude):
+    latitude = max(-MERCATOR_MAX_LATITUDE, min(MERCATOR_MAX_LATITUDE, latitude))
+    return (MERCATOR_RADIUS * math.radians(longitude),
+            MERCATOR_RADIUS * math.asinh(math.tan(math.radians(latitude))))
+
+
+def unproject(x, y):
+    return (math.degrees(x / MERCATOR_RADIUS),
+            math.degrees(math.atan(math.sinh(y / MERCATOR_RADIUS))))
+
+
+def coverage_grid(west, south, east, north, zoom):
+    # Keep the same local cells across zoom levels. Only large overview viewports
+    # need aggregation to bound payload/rendering cost, not a zoom-dependent grid.
+    level = LOCAL_COVERAGE_LEVEL
+    west_x, south_y = project(west, south)
+    east_x, north_y = project(east, north)
+    width = east_x - west_x if east >= west else MERCATOR_WORLD - west_x + east_x
+    step = MERCATOR_WORLD / (2 ** level)
+    while level > 0 and (width / step + 2) * ((north_y - south_y) / step + 2) > 5000:
+        level -= 1
+        step *= 2
+    last = 2 ** level - 1
+
+    def index(value):
+        return max(0, min(last, math.floor((value + MERCATOR_HALF_WORLD) / step)))
+
+    return step, index(west_x), index(east_x), index(south_y), index(north_y)
 
 # PostGIS ST_Distance(geography, geography, use_spheroid=false) measures on a sphere whose radius
 # is the WGS84 mean radius (2a + b) / 3. (Not the 6371008.8 snapping constant; that is a rounding.)
@@ -68,7 +118,7 @@ def candidates(index: dict, latitude: float, longitude: float, count: int, radiu
 
 
 def coverage_cells(index: dict, west, south, east, north, zoom=10, by_photo=None) -> dict:
-    """Same GeoJSON as `WebSources.coverage`: Mercator-square cells with tag/photo counts."""
+    """GeoJSON of Mercator-square cells with tag and photo counts (matches the PostGIS reference query)."""
     by_photo = by_photo or tags_by_photo(index)
     step, left, right, bottom, top = coverage_grid(west, south, east, north, zoom)
     cell_west, cell_south = unproject(left * step - MERCATOR_HALF_WORLD, bottom * step - MERCATOR_HALF_WORLD)

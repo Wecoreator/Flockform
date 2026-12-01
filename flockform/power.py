@@ -1,11 +1,10 @@
 """Keep Windows awake while a long-running pipeline is active."""
 
-from contextlib import contextmanager
 import ctypes
 import logging
 import sys
-from typing import Iterator
-
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 logger = logging.getLogger(__name__)
 

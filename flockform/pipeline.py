@@ -7,7 +7,7 @@ from .ingestion import IngestionService
 from .synthesis import SynthesisService
 
 
-class GraffitiPipelineV2(IngestionService):
+class GraffitiPipeline(IngestionService):
     def _synthesis(self) -> SynthesisService:
         return SynthesisService(self.cfg, self.run_root, store=self.store)
 

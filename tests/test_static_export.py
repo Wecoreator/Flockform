@@ -1,24 +1,22 @@
 """Static-site export, browser recipe and PostGIS-free selection."""
 import base64
-from dataclasses import replace
 import json
 import math
 import os
-from pathlib import Path
 import random
 import zipfile
+from dataclasses import asdict, replace
+from pathlib import Path
 
 import pytest
 
-from flockform.browser_recipe import build_recipe, select_rows
+from flockform.browser_recipe import build_recipe, select_rows, snapshot_from_sources, summary_from_rows
 from flockform.config import load_pipeline_config
 from flockform.database import NearbyMask, select_location_tags
 from flockform.web import export_static
-from flockform.web.cache import recipe_snapshot, recipe_summary
-from flockform.web.demo_data import DemoSource
-from flockform.web.settings import WebSettings
-from flockform.web.sources import snap_selection_point
 from flockform.web import static_selection as ss
+from flockform.web.demo_data import DemoSource
+from flockform.web.static_selection import snap_selection_point
 
 ROOT = Path(__file__).resolve().parents[1]
 BERLIN = (52.52, 13.40)
@@ -26,7 +24,7 @@ PNG_MAGIC = bytes([0x89]) + b"PNG"
 
 
 def _settings(sample_count=6):
-    web = WebSettings("postgresql://demo.invalid/demo")
+    web = export_static.ExportSettings("postgresql://demo.invalid/demo")
     cfg, _ = load_pipeline_config(ROOT / "flockform/config.yaml")
     return cfg, export_static.site_config(cfg, web, sample_count)
 
@@ -89,6 +87,20 @@ def test_export_removes_stale_files(tmp_path):
     assert not (tmp_path / "masks" / "10-1-1.json").exists() and not (tmp_path / "code-old.zip").exists()
 
 
+def _reference_snapshot(rows: list[NearbyMask], cfg) -> dict:
+    """Snapshot built straight from database-style rows (the former server-side recipe)."""
+    return snapshot_from_sources(
+        asdict(cfg), [r.distance_km for r in rows],
+        [{"normalized": base64.b64encode(r.normalized_png).decode(),
+          "skeleton": base64.b64encode(r.skeleton_png).decode(),
+          "color_rgb": r.color_rgb} for r in rows])
+
+
+def _reference_summary(rows: list[NearbyMask]) -> dict:
+    return summary_from_rows([r.image_id for r in rows], [(r.latitude, r.longitude) for r in rows],
+                             [r.distance_km for r in rows])
+
+
 def _masks(out):
     masks = {}
     for path in (out / "masks").glob("*.json"):
@@ -96,7 +108,7 @@ def _masks(out):
     return masks
 
 
-def test_build_recipe_matches_server_snapshot(demo):
+def test_build_recipe_matches_row_based_reference(demo):
     out, cfg = demo
     index = json.loads((out / "index.json").read_text())
     config = json.loads((out / "config.json").read_text())
@@ -114,8 +126,8 @@ def test_build_recipe_matches_server_snapshot(demo):
         rows.append(NearbyMask(photo_id, "", c["latitude"], c["longitude"], c["distance_km"], tag_index,
                                base64.b64decode(m["n"]), base64.b64decode(m["s"]), None, m["c"], "v"))
     server_cfg = replace(cfg.average_tag_weighted_graph, sample_count=count)
-    assert result["snapshot"] == recipe_snapshot(rows, server_cfg)
-    assert result["summary"] == recipe_summary(rows)
+    assert result["snapshot"] == _reference_snapshot(rows, server_cfg)
+    assert result["summary"] == _reference_summary(rows)
     with pytest.raises(ValueError, match="Not enough"):
         build_recipe(cands, masks, 13, settings)
 
@@ -183,14 +195,73 @@ def test_coverage_cells_counts():
     assert ring[0] == ring[-1] and len(ring) == 5
 
 
+def _postgis_nearby(conn, latitude, longitude, count, seed, radius_km):
+    """Reference candidate selection in PostGIS (the SQL the static `candidates()` reproduces)."""
+    rows = conn.execute("""
+        WITH query AS (
+            SELECT ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography AS point
+        ), nearest AS MATERIALIZED (
+            SELECT p.id, ST_Distance(p.location, q.point, false) AS metres
+            FROM graffiti_photos p CROSS JOIN query q
+            WHERE p.location IS NOT NULL
+              AND ST_DWithin(p.location, q.point, %s, false)
+              AND EXISTS (SELECT 1 FROM graffiti_tags t
+                          WHERE t.photo_id = p.id AND t.graph_usable)
+            ORDER BY p.location <-> q.point LIMIT %s
+        ), boundary AS (SELECT max(metres) + 0.000001 AS radius FROM nearest)
+        SELECT p.id, t.tag_index, p.latitude, p.longitude,
+               ST_Distance(p.location, q.point, false) / 1000 AS distance_km
+        FROM graffiti_photos p CROSS JOIN query q CROSS JOIN boundary b
+        JOIN graffiti_tags t ON t.photo_id = p.id AND t.graph_usable
+        WHERE ST_DWithin(p.location, q.point, LEAST(b.radius, %s), false)
+        ORDER BY distance_km, p.latitude, p.longitude, p.id, t.tag_index
+    """, (longitude, latitude, radius_km * 1000, count, radius_km * 1000)).fetchall()
+    return select_location_tags(rows, count, seed)
+
+
+def _postgis_coverage(conn, west, south, east, north, zoom):
+    """Reference coverage cells in PostGIS (the SQL `coverage_cells()` reproduces)."""
+    step, left, right, bottom, top = ss.coverage_grid(west, south, east, north, zoom)
+    half, world = ss.MERCATOR_HALF_WORLD, ss.MERCATOR_WORLD
+    cell_west, cell_south = ss.unproject(left * step - half, bottom * step - half)
+    cell_east, cell_north = ss.unproject((right + 1) * step - half, (top + 1) * step - half)
+    rows = conn.execute("""
+        WITH projected AS MATERIALIZED (
+            SELECT p.id, ST_Transform(p.location::geometry, 3857) AS point
+            FROM graffiti_photos p
+            WHERE p.location IS NOT NULL
+              AND p.latitude >= %s AND p.latitude <= %s
+              AND ((%s <= %s AND p.longitude >= %s AND p.longitude <= %s)
+                OR (%s > %s AND (p.longitude >= %s OR p.longitude <= %s)))
+        )
+        SELECT floor(LEAST(GREATEST(ST_X(p.point) + %s, 0), %s) / %s)::int AS x,
+               floor(LEAST(GREATEST(ST_Y(p.point) + %s, 0), %s) / %s)::int AS y,
+               count(*) AS tags, count(DISTINCT p.id) AS photos
+        FROM projected p JOIN graffiti_tags t ON t.photo_id = p.id AND t.graph_usable
+        GROUP BY x, y ORDER BY x, y
+    """, (cell_south, cell_north, west, east, cell_west, cell_east,
+          west, east, cell_west, cell_east,
+          half, world - 1e-6, step, half, world - 1e-6, step)).fetchall()
+    features = []
+    for x, y, tags, photos in rows:
+        x0, y0 = ss.unproject(x * step - half, y * step - half)
+        x1, y1 = ss.unproject((x + 1) * step - half, (y + 1) * step - half)
+        features.append({"type": "Feature", "properties": {"tag_count": tags, "photo_count": photos},
+                         "geometry": {"type": "Polygon", "coordinates": [
+                             [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]}})
+    return {"type": "FeatureCollection", "features": features,
+            "grid": {"cell_size_projected_m": step,
+                     "aggregated": step > world / (2 ** ss.LOCAL_COVERAGE_LEVEL)}}
+
+
 @pytest.mark.skipif(os.getenv("FLOCKFORM_PARITY_DB") != "1", reason="set FLOCKFORM_PARITY_DB=1 (needs DATABASE_URL)")
 def test_static_selection_matches_postgis(tmp_path):
     import psycopg
+
     from flockform.environment import load_project_environment
-    from flockform.web.sources import WebSources
     load_project_environment()
     dsn = os.environ["DATABASE_URL"]
-    web = WebSettings(dsn)
+    web = export_static.ExportSettings(dsn)
     cfg, config = _settings(None)
     source = export_static.DatabaseSource(dsn)
     try:
@@ -214,20 +285,19 @@ def test_static_selection_matches_postgis(tmp_path):
     assert len(pins) >= 20
 
     with psycopg.connect(dsn, autocommit=True) as conn:
-        sources = WebSources(conn)
         compared = 0
         for lat, lon in pins:
             slat, slon = snap_selection_point(lat, lon)
-            expected = sources.nearby(slat, slon, count, settings["selection_seed"], web.max_radius_km)
+            expected = _postgis_nearby(conn, slat, slon, count, settings["selection_seed"], web.max_radius_km)
             cands = ss.candidates(index, lat, lon, count, web.max_radius_km, by_photo)
             actual = select_location_tags(
                 [(c["photo_id"], c["tag_index"], c["latitude"], c["longitude"], c["distance_km"]) for c in cands],
                 count, settings["selection_seed"])
-            assert [(r[0], r[1]) for r in actual] == [(r.image_id, r.tag_index) for r in expected], (lat, lon)
+            assert [(r[0], r[1]) for r in actual] == [(r[0], r[1]) for r in expected], (lat, lon)
             compared += bool(expected)
         assert compared >= 10
         boxes = [(13.0, 52.3, 13.8, 52.7), (13.35, 52.49, 13.45, 52.55), (-10, 35, 30, 60), (-180, -85, 180, 85)]
         for west, south, east, north in boxes:
             for zoom in (3, 10):
                 assert ss.coverage_cells(index, west, south, east, north, zoom, by_photo) == \
-                    sources.coverage(west, south, east, north, zoom), (west, south, east, north, zoom)
+                    _postgis_coverage(conn, west, south, east, north, zoom), (west, south, east, north, zoom)

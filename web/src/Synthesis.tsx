@@ -67,8 +67,8 @@ export function ProgressPanel({ run, speed, onCancel }: { run: RunState; speed: 
 export function DeviceNote({ capability, engineWarm, onRetest }: { capability: Capability; engineWarm: boolean; onRetest: () => void }) {
   if (capability.state === 'limited') {
     return <div className="device limited" role="status">
-      <strong>Cached results only on this device</strong>
-      <p>{capability.reason} Your device is too limited to build new marks, so only results that are already in the shared cache are available. If your pin has none, you get the closest one.</p>
+      <strong>This device may struggle</strong>
+      <p>{capability.reason} Marks are built entirely on your device, so building may be very slow or fail. You can still try.</p>
       <button type="button" className="link" onClick={onRetest}>Check again</button>
     </div>;
   }
@@ -77,6 +77,5 @@ export function DeviceNote({ capability, engineWarm, onRetest }: { capability: C
     {capability.state === 'capable' ? `New marks are built on your device, roughly ${formatSeconds(capability.estimatedSeconds)}. ` : ''}
     {engineWarm ? 'The rendering engine is already on this device. ' : `The first build downloads about ${ENGINE_DOWNLOAD_MB} MB, once. `}
     {capability.state === 'capable' && capability.slowConnection ? 'Your connection looks slow, so that may take a while. ' : ''}
-    Cached results load instantly and use almost no data.
   </p>;
 }

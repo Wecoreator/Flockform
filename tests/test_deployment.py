@@ -1,7 +1,7 @@
 """Container boundaries, managed-schema startup, and credential-safe entry points."""
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from urllib.parse import unquote, urlsplit
@@ -57,8 +57,7 @@ def test_container_exec_preserves_arguments_and_never_prints_secrets(capsys):
 
 def test_managed_store_never_creates_database_or_schema():
     conn = Mock()
-    conn.execute.side_effect = [Mock(fetchone=Mock(return_value=(None,))),
-                                Mock(fetchone=Mock(return_value=(True,)))]
+    conn.execute.side_effect = [Mock(fetchone=Mock(return_value=(True,)))]
     with patch.dict("os.environ", {"DATABASE_SCHEMA_MANAGED": "1"}):
         with patch("flockform.database.psycopg.connect", return_value=conn) as connect:
             with patch.object(ExtractionStore, "_connect_or_create") as create:
@@ -72,8 +71,7 @@ def test_managed_store_never_creates_database_or_schema():
 
 def test_missing_managed_schema_closes_connection():
     conn = Mock()
-    conn.execute.side_effect = [Mock(fetchone=Mock(return_value=(None,))),
-                                Mock(fetchone=Mock(return_value=(False,)))]
+    conn.execute.side_effect = [Mock(fetchone=Mock(return_value=(False,)))]
     with patch("flockform.database.psycopg.connect", return_value=conn):
         with pytest.raises(RuntimeError, match="init service"):
             ExtractionStore("postgresql://unused/test", initialize_schema=False)
@@ -92,17 +90,15 @@ def test_container_device_override_does_not_change_extraction_fingerprint():
 class FakeAdmin:
     info = SimpleNamespace(dbname="test")
 
-    def __init__(self, *, legacy=False, privileged=False, unsafe=False):
+    def __init__(self, *, privileged=False, unsafe=False):
         self.queries = []
-        self.legacy, self.privileged, self.unsafe = legacy, privileged, unsafe
+        self.privileged, self.unsafe = privileged, unsafe
 
     def execute(self, query, params=None):
         text = query.as_string() if hasattr(query, "as_string") else str(query)
         self.queries.append(text)
         result = None
-        if "SELECT to_regclass('processed_images')" in text:
-            result = ("processed_images" if self.legacy else None,)
-        elif "FROM pg_roles WHERE rolname" in text:
+        if "FROM pg_roles WHERE rolname" in text:
             result = (True,) if self.privileged else None
         elif "SELECT has_any_column_privilege" in text:
             result = (self.unsafe,)
@@ -110,52 +106,49 @@ class FakeAdmin:
 
 
 def passwords():
-    return {"graffiti_ingestion": "i" * 64, "graffiti_web": "w" * 64,
-            "graffiti_synthesis": "s" * 64}
+    return {"graffiti_ingestion": "i" * 64, "graffiti_synthesis": "s" * 64}
 
 
 def test_bootstrap_rejects_placeholder_or_reused_passwords():
-    bad = {**passwords(), "graffiti_web": "CHANGE_ME"}
+    bad = {**passwords(), "graffiti_synthesis": "CHANGE_ME"}
     with pytest.raises(ValueError):
         initialize(FakeAdmin(), bad)
     with pytest.raises(ValueError, match="different"):
         initialize(FakeAdmin(), {key: "x" * 64 for key in passwords()})
 
 
-def test_bootstrap_grants_web_no_originals_or_admin_privileges():
+def test_bootstrap_grants_synthesis_no_originals_or_admin_privileges():
     conn = FakeAdmin()
     initialize(conn, passwords())
-    grants = [q for q in conn.queries if q.strip().startswith("GRANT") and "graffiti_web" in q]
+    grants = [q for q in conn.queries if q.strip().startswith("GRANT") and "graffiti_synthesis" in q]
     assert grants
-    assert not any("original_assets" in q or "original_filename" in q or "photo_sources" in q for q in grants)
+    assert not any("original_assets" in q or "photo_sources" in q for q in grants)
+    assert not any("original_bytes" in q for q in grants)
     assert not any("SUPERUSER" in q and "NOSUPERUSER" not in q for q in conn.queries)
     assert any("CREATE EXTENSION IF NOT EXISTS postgis" in q for q in conn.queries)
     assert not any("DROP" in q for q in conn.queries)
 
 
-@pytest.mark.parametrize("kwargs", [{"legacy": True}, {"privileged": True}, {"unsafe": True}])
+@pytest.mark.parametrize("kwargs", [{"privileged": True}, {"unsafe": True}])
 def test_bootstrap_refuses_unsafe_existing_state(kwargs):
     with pytest.raises(RuntimeError):
         initialize(FakeAdmin(**kwargs), passwords())
 
 
-def test_compose_keeps_sources_and_admin_credentials_out_of_web():
+def test_compose_keeps_sources_and_admin_credentials_out_of_runtime_services():
     compose = yaml.safe_load((ROOT / "compose.yaml").read_text())
     services = compose["services"]
-    assert set(services) == {"db", "init", "api", "ingestion", "synthesis"}
+    assert set(services) == {"db", "init", "ingestion", "synthesis"}
     assert "ports" not in services["db"]
-    for name in ("api",):
-        service = services[name]
-        assert service["environment"]["PGUSER"] == "graffiti_web"
-        assert "POSTGRES_PASSWORD" not in str(service["environment"])
-        assert service["depends_on"]["init"]["condition"] == "service_completed_successfully"
-        assert service["read_only"] is True
-        assert all("images" not in str(v) and "model_cache" not in str(v) for v in service["volumes"])
+    synthesis = services["synthesis"]
+    assert synthesis["environment"]["PGUSER"] == "graffiti_synthesis"
+    assert "POSTGRES_PASSWORD" not in str(synthesis["environment"])
+    assert all("images" not in str(v) and "model_cache" not in str(v) for v in synthesis["volumes"])
+    assert synthesis["depends_on"]["init"]["condition"] == "service_completed_successfully"
     private = services["ingestion"]
     source = next(v for v in private["volumes"] if isinstance(v, dict))
     assert source["read_only"] is True and source["bind"]["create_host_path"] is False
     assert private["environment"]["PGUSER"] == "graffiti_ingestion"
-    assert services["synthesis"]["environment"]["PGUSER"] == "graffiti_synthesis"
 
 
 def test_gpu_override_only_requests_gpu_for_ingestion():
@@ -181,8 +174,7 @@ def test_setup_script_generates_private_credentials_without_overwriting(tmp_path
     assert result.returncode == 0, result.stderr
     created = (tmp_path / ".env.docker").read_text()
     values = dict(line.split("=", 1) for line in created.splitlines() if line and not line.startswith("#"))
-    secret_keys = ["POSTGRES_PASSWORD", "INGESTION_DB_PASSWORD", "WEB_DB_PASSWORD",
-                   "SYNTHESIS_DB_PASSWORD", "WEB_RATE_LIMIT_SECRET"]
+    secret_keys = ["POSTGRES_PASSWORD", "INGESTION_DB_PASSWORD", "SYNTHESIS_DB_PASSWORD"]
     assert all(len(values[key]) == 64 and int(values[key], 16) > 0 for key in secret_keys)
     assert len({values[key] for key in secret_keys}) == len(secret_keys)
     assert all(values[key] not in result.stdout for key in secret_keys)

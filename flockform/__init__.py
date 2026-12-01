@@ -2,7 +2,7 @@
 
 from .config import PipelineConfig, load_pipeline_config
 
-__all__ = ["config_path", "GraffitiPipelineV2", "IngestionService", "SynthesisService", "PipelineConfig", "load_pipeline_config"]
+__all__ = ["config_path", "GraffitiPipeline", "IngestionService", "SynthesisService", "PipelineConfig", "load_pipeline_config"]
 
 
 def config_path():
@@ -13,9 +13,9 @@ def config_path():
 
 def __getattr__(name):
     # Importing synthesis/configuration must not pull in GPU model dependencies.
-    if name == "GraffitiPipelineV2":
-        from .pipeline import GraffitiPipelineV2
-        return GraffitiPipelineV2
+    if name == "GraffitiPipeline":
+        from .pipeline import GraffitiPipeline
+        return GraffitiPipeline
     if name == "IngestionService":
         from .ingestion import IngestionService
         return IngestionService

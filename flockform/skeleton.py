@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, Tuple
+from typing import Any
 
 import cv2
 import numpy as np
-
 
 _NEIGHBOR_BITS = np.array([[128, 1, 2], [64, 0, 4], [32, 16, 8]], dtype=np.float32)
 
@@ -46,7 +45,7 @@ class SkeletonizationStage:
         center[remove] = 0
         return out, int(remove.sum())
 
-    def _skeletonize(self, mask_bool: np.ndarray) -> tuple[np.ndarray, Dict[str, Any]]:
+    def _skeletonize(self, mask_bool: np.ndarray) -> tuple[np.ndarray, dict[str, Any]]:
         if not bool(mask_bool.any()):
             return np.zeros_like(mask_bool, dtype=np.uint8), {
                 "iterations": 0,
@@ -79,7 +78,7 @@ class SkeletonizationStage:
             "removed_total_px": int(removed_total),
         }
 
-    def run(self, mask_u8: np.ndarray) -> Tuple[np.ndarray, Dict[str, Any]]:
+    def run(self, mask_u8: np.ndarray) -> tuple[np.ndarray, dict[str, Any]]:
         if mask_u8.ndim != 2:
             raise ValueError(f"Skeletonization expects a binary mask (H,W), got {mask_u8.shape}")
         mask_bool = mask_u8 > 0

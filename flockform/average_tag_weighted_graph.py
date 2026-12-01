@@ -4,12 +4,20 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+
 from .average_tag_graph import _render_final_average_tag, _render_graph_basic
-from .weighted_graph_core import (solve_distance, splice, snap_tips, compact_nodes,
-                                  prune_fragments, separate_detached_components)
+from .weighted_graph_core import (
+    compact_nodes,
+    prune_fragments,
+    separate_detached_components,
+    snap_tips,
+    solve_distance,
+    splice,
+)
 
 SIZE = 512
 SLOTS = ((0, 175), (175, 335), (335, 512))

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import logging
-from typing import Any, Dict, List, Tuple
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from tqdm.auto import tqdm
@@ -19,7 +19,7 @@ except Exception:
 logger = logging.getLogger(__name__)
 
 
-def pad_box_xyxy(box_xyxy: np.ndarray, h: int, w: int, pad_frac: float) -> Tuple[int, int, int, int]:
+def pad_box_xyxy(box_xyxy: np.ndarray, h: int, w: int, pad_frac: float) -> tuple[int, int, int, int]:
     x1, y1, x2, y2 = [float(v) for v in box_xyxy.tolist()]
     bw = max(1.0, x2 - x1)
     bh = max(1.0, y2 - y1)
@@ -45,9 +45,9 @@ class _MaskCandidate:
     threshold: float
     prob_map: np.ndarray
     mask_u8: np.ndarray
-    metrics: Dict[str, Any]
+    metrics: dict[str, Any]
     accepted: bool
-    reject_reasons: List[str]
+    reject_reasons: list[str]
 
 
 def _drain(steps):
@@ -69,13 +69,8 @@ class BiRefNetCropStage:
     pre_segmentation_gate: Any = None
 
     def __post_init__(self) -> None:
-        try:
-            from .experimental_birefnet import BiRefNetConfig, BiRefNetSegmenter
-        except ModuleNotFoundError as exc:
-            raise ModuleNotFoundError(
-                "Missing optional dependency 'experimental_birefnet' "
-                "(copied from another project)."
-            ) from exc
+        # Imported lazily: needs the "ingestion" extra (torch, transformers).
+        from .birefnet import BiRefNetConfig, BiRefNetSegmenter
 
         self.segmenter = BiRefNetSegmenter(
             BiRefNetConfig(
@@ -100,7 +95,7 @@ class BiRefNetCropStage:
         return float(inter) / float(union)
 
     @staticmethod
-    def _component_stats(mask_bool: np.ndarray) -> Tuple[int, int]:
+    def _component_stats(mask_bool: np.ndarray) -> tuple[int, int]:
         if not bool(mask_bool.any()):
             return 0, 0
 
@@ -122,7 +117,7 @@ class BiRefNetCropStage:
                 continue
             component_count += 1
             size = 0
-            stack: List[Tuple[int, int]] = [(int(y), int(x))]
+            stack: list[tuple[int, int]] = [(int(y), int(x))]
             visited[y, x] = 1
             while stack:
                 cy, cx = stack.pop()
@@ -160,7 +155,7 @@ class BiRefNetCropStage:
         return min(threshold, float(self.cfg.fragment_relax_min_largest_component_fraction))
 
     @staticmethod
-    def _fallback_candidate_rank(candidate: _MaskCandidate, support_metrics: Dict[str, float]) -> float:
+    def _fallback_candidate_rank(candidate: _MaskCandidate, support_metrics: dict[str, float]) -> float:
         largest_component_fraction = float(candidate.metrics.get("largest_component_fraction", 0.0))
         component_count = float(candidate.metrics.get("component_count", 0.0))
         mean_fg_prob = float(candidate.metrics.get("mean_fg_prob", 0.0))
@@ -202,7 +197,7 @@ class BiRefNetCropStage:
         else:
             boundary_iou = 0.0
 
-        metrics: Dict[str, Any] = {
+        metrics: dict[str, Any] = {
             "pass_id": pass_id,
             "resolution": resolution_tag,
             "inference_size": int(inference_size),
@@ -218,7 +213,7 @@ class BiRefNetCropStage:
             "boundary_delta": float(delta),
         }
 
-        reject_reasons: List[str] = []
+        reject_reasons: list[str] = []
         if area_px <= 0:
             reject_reasons.append("empty_mask")
         else:
@@ -266,9 +261,9 @@ class BiRefNetCropStage:
     def _fallback_is_stable(
         self,
         candidate: _MaskCandidate,
-        by_res_thr: Dict[Tuple[str, float], _MaskCandidate],
-    ) -> Tuple[bool, Dict[str, float]]:
-        support_metrics: Dict[str, float] = {}
+        by_res_thr: dict[tuple[str, float], _MaskCandidate],
+    ) -> tuple[bool, dict[str, float]]:
+        support_metrics: dict[str, float] = {}
         mask_bool = candidate.mask_u8 > 0
         if not bool(mask_bool.any()):
             return False, support_metrics
@@ -298,7 +293,7 @@ class BiRefNetCropStage:
 
         return stable, support_metrics
 
-    def _segment_single_crop(self, crop_rgb: np.ndarray, crop_index: int) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    def _segment_single_crop(self, crop_rgb: np.ndarray, crop_index: int) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
         return _drain(self._segment_single_crop_steps(crop_rgb, crop_index))
 
     def _segment_single_crop_steps(self, crop_rgb: np.ndarray, crop_index: int):
@@ -313,7 +308,7 @@ class BiRefNetCropStage:
         if higher_size <= base_size:
             higher_size = base_size + max(32, int(self.cfg.size_multiple))
 
-        fallback_thresholds: List[float] = []
+        fallback_thresholds: list[float] = []
         seen_threshold_keys = set()
         for raw in self.cfg.fallback_thresholds:
             threshold = float(raw)
@@ -330,8 +325,8 @@ class BiRefNetCropStage:
             key=lambda t: (abs(t - strict_threshold), 0 if t < strict_threshold else 1, t)
         )
 
-        candidates_in_order: List[_MaskCandidate] = []
-        by_res_thr: Dict[Tuple[str, float], _MaskCandidate] = {}
+        candidates_in_order: list[_MaskCandidate] = []
+        by_res_thr: dict[tuple[str, float], _MaskCandidate] = {}
         next_pass_ord = ord("B")
 
         def _next_pass_id() -> str:
@@ -371,7 +366,7 @@ class BiRefNetCropStage:
             )
             return candidate
 
-        fast_report: Dict[str, Any] | None = None
+        fast_report: dict[str, Any] | None = None
         if bool(self.cfg.fast_path_enabled) and int(self.cfg.fast_path_size) < base_size:
             fast_size = max(32, int(self.cfg.fast_path_size))
             yield 'segment'
@@ -466,7 +461,7 @@ class BiRefNetCropStage:
 
         fallback_order = [c for c in candidates_in_order if c.pass_id != "A"]
         selected: _MaskCandidate | None = None
-        selected_support: Dict[str, float] = {}
+        selected_support: dict[str, float] = {}
         selected_score = -1e9
         for candidate in fallback_order:
             if not candidate.accepted:
@@ -539,8 +534,8 @@ class BiRefNetCropStage:
         """Generator form of run(); see _segment_single_crop_steps."""
         h, w = image_rgb_uint8.shape[:2]
         merged_prob = np.zeros((h, w), dtype=np.float32)
-        crop_results: List[CropSegmentationResult] = []
-        crop_debug: List[Dict[str, Any]] = []
+        crop_results: list[CropSegmentationResult] = []
+        crop_debug: list[dict[str, Any]] = []
 
         prepared = []
         for idx, box in enumerate(proposals.boxes_xyxy):

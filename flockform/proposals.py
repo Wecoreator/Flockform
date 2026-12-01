@@ -1,19 +1,18 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence, Tuple
-
 import inspect
+from dataclasses import dataclass
 from time import perf_counter
+from typing import Any, Optional
 
 import numpy as np
-from PIL import Image
 import torch
+from PIL import Image
 from transformers import AutoProcessor, GroundingDinoForObjectDetection
 
 from .boxid import BoxID, early_reject_by_geometry
 from .clip_filter import ClipFilter
-from .experimental_types import ProposalResult
+from .pipeline_types import ProposalResult
 
 
 def load_groundingdino_cpu(model_id: str, use_fast: bool, revision: str | None = None, device: str = "cpu"):
@@ -76,11 +75,11 @@ def _post_process_gdino(
     raise AttributeError("No supported GroundingDINO post-process method found on processor.")
 
 
-def _normalize_labels(raw_labels, n: int) -> List[str]:
+def _normalize_labels(raw_labels, n: int) -> list[str]:
     if raw_labels is None:
         return [""] * n
     if isinstance(raw_labels, list):
-        out: List[str] = []
+        out: list[str] = []
         for x in raw_labels:
             if isinstance(x, str):
                 out.append(x.strip())
@@ -102,7 +101,7 @@ def groundingdino_detections(
     text: str,
     box_threshold: float,
     text_threshold: float,
-) -> Tuple[np.ndarray, np.ndarray, List[str]]:
+) -> tuple[np.ndarray, np.ndarray, list[str]]:
     pil = Image.fromarray(image_rgb_uint8)
     inputs = processor(images=pil, text=[text], return_tensors="pt")
     device = next(model.parameters()).device
@@ -141,8 +140,8 @@ class GDinoCurrentConfig:
 
     use_clip_filter: bool
     clip_model_id: str
-    clip_pos_texts: List[str]
-    clip_neg_texts: List[str]
+    clip_pos_texts: list[str]
+    clip_neg_texts: list[str]
     clip_pos_prob_threshold: float
     clip_margin_over_neg: float
     clip_crop_pad_frac: float
@@ -221,7 +220,7 @@ class GDinoCurrentProposalBackend:
             box_threshold=self.cfg.box_threshold,
             text_threshold=self.cfg.text_threshold,
         )
-        debug: Dict[str, Any] = {"raw_count": int(len(boxes)), "gdino_ms": round((perf_counter() - start) * 1000, 1)}
+        debug: dict[str, Any] = {"raw_count": int(len(boxes)), "gdino_ms": round((perf_counter() - start) * 1000, 1)}
 
         if self.cfg.early_reject_use_geometry and len(boxes) > 0:
             boxes, scores, labels, keep_geom = early_reject_by_geometry(
@@ -315,11 +314,11 @@ class TextSnakeProposalBackend:
             try:
                 import torch.optim as torch_optim
                 if had_attr and old_attr is not None:
-                    setattr(torch_optim, "Adafactor", old_attr)
+                    torch_optim.Adafactor = old_attr
             except Exception:
                 pass
 
-    def _extract_predictions(self, raw_output: Any) -> Tuple[List[np.ndarray], List[float]]:
+    def _extract_predictions(self, raw_output: Any) -> tuple[list[np.ndarray], list[float]]:
         payload = raw_output
         if isinstance(payload, dict):
             if "predictions" in payload:
@@ -329,8 +328,8 @@ class TextSnakeProposalBackend:
                 results = payload["results"]
                 payload = results[0] if isinstance(results, list) and results else results
 
-        polygons: List[np.ndarray] = []
-        scores: List[float] = []
+        polygons: list[np.ndarray] = []
+        scores: list[float] = []
 
         if isinstance(payload, dict):
             if "det_polygons" in payload:
@@ -367,10 +366,10 @@ class TextSnakeProposalBackend:
         raw = self.inferencer(image_rgb_uint8, return_vis=False)
         polygons, scores = self._extract_predictions(raw)
 
-        boxes: List[List[float]] = []
-        kept_scores: List[float] = []
-        labels: List[str] = []
-        kept_polys: List[np.ndarray] = []
+        boxes: list[list[float]] = []
+        kept_scores: list[float] = []
+        labels: list[str] = []
+        kept_polys: list[np.ndarray] = []
         for poly, score in zip(polygons, scores):
             if poly.size < 6:
                 continue

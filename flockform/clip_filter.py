@@ -1,16 +1,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Tuple
 
 import numpy as np
 import torch
 import torch.nn.functional as F
 from PIL import Image
-from transformers import CLIPProcessor, CLIPModel
+from transformers import CLIPModel, CLIPProcessor
 
 
-def pad_and_clip_box(box: np.ndarray, H: int, W: int, pad_frac: float) -> Tuple[int, int, int, int]:
+def pad_and_clip_box(box: np.ndarray, H: int, W: int, pad_frac: float) -> tuple[int, int, int, int]:
     x1, y1, x2, y2 = [float(v) for v in box.tolist()]
     bw = max(1.0, x2 - x1)
     bh = max(1.0, y2 - y1)
@@ -30,7 +29,7 @@ def pad_and_clip_box(box: np.ndarray, H: int, W: int, pad_frac: float) -> Tuple[
 @dataclass(frozen=True)
 class ClipDecision:
     keep_mask: np.ndarray          # (N,) bool
-    best_label: List[str]          # len N
+    best_label: list[str]          # len N
     pos_prob: np.ndarray           # (N,) float32
     best_neg_prob: np.ndarray      # (N,) float32
 
@@ -39,8 +38,8 @@ class ClipFilter:
     def __init__(
         self,
         model_id: str,
-        pos_texts: List[str],
-        neg_texts: List[str],
+        pos_texts: list[str],
+        neg_texts: list[str],
         pos_prob_threshold: float,
         margin_over_neg: float,
         crop_pad_frac: float,
@@ -94,7 +93,7 @@ class ClipFilter:
         n_pos = len(self.pos_texts)
 
         keep_mask = np.zeros((n,), dtype=bool)
-        best_label: List[str] = [""] * n
+        best_label: list[str] = [""] * n
         pos_prob = np.zeros((n,), dtype=np.float32)
         best_neg_prob = np.zeros((n,), dtype=np.float32)
 
@@ -102,7 +101,7 @@ class ClipFilter:
 
         for start in range(0, n, self.batch_size):
             end = min(n, start + self.batch_size)
-            crops: List[Image.Image] = []
+            crops: list[Image.Image] = []
 
             for i in range(start, end):
                 x1, y1, x2, y2 = pad_and_clip_box(boxes_xyxy[i], H, W, self.crop_pad_frac)

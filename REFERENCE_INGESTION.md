@@ -166,12 +166,9 @@ a largest mask when every candidate has invalid support. This is **within one
 source photo only**, not automatic cross-photo identity merging. These are
 post-segmentation guards; they do not claim to skip duplicate GPU forwards.
 
-`MapillaryOriginalStorage(image_id, resolution)` stores an `AssetReference` only.
-The existing `original_assets` schema already supports non-PostgreSQL backends with
-NULL `original_bytes`. `get_original()` resolves fresh Mapillary URLs and verifies
-the original recorded byte size and SHA256. Missing or changed imagery is an error,
-not a transparent replacement. MAPILLARY_ACCESS_TOKEN (or ACCESS_TOKEN) is needed
-when retrieving source images; no access token/CDN URL is persisted in asset keys.
+The `original_assets` schema supports non-PostgreSQL backends with NULL `original_bytes`
+(register an adapter with `ExtractionStore.register_original_backend`; the built-in
+Mapillary adapter was removed).
 
 `ensure_photo(..., metadata_overrides=...)` allows explicit source camera GPS and
 capture-time metadata without rewriting image bytes. Existing EXIF behaviour is
@@ -184,4 +181,4 @@ on a compatible CUDA/PyTorch installation; this API does not emulate CUDA on CPU
 
 All reference-backed source bytes and temporary files belong to the caller's
 ephemeral processing lifetime. Do not mislabel analysis thumbnails as full-resolution
-originals. Compatible accepted masks remain in the existing AvgGraffitiV2 tables.
+originals. Compatible accepted masks remain in the existing Flockform tables.

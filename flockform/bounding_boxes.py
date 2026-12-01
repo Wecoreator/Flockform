@@ -18,13 +18,8 @@ class BoundingBoxStage:
     cfg: ProposalStageConfig
 
     def __post_init__(self) -> None:
-        try:
-            from .experimental_proposals import GDinoCurrentConfig, GDinoCurrentProposalBackend
-        except ModuleNotFoundError as exc:
-            raise ModuleNotFoundError(
-                "Missing optional dependency 'experimental_proposals' "
-                "(copied from another project)."
-            ) from exc
+        # Imported lazily: needs the "ingestion" extra (torch, transformers).
+        from .proposals import GDinoCurrentConfig, GDinoCurrentProposalBackend
 
         self._impl = GDinoCurrentProposalBackend(
             GDinoCurrentConfig(

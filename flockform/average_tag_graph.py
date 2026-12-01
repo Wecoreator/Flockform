@@ -1,11 +1,11 @@
-"""Mask, graph, distance and rendering helpers for force deformation."""
+"""Mask and graph helpers: skeleton tracing, graph clean-up and simplification, distances."""
 
 from __future__ import annotations
 
 import copy
 import json
-from pathlib import Path
 import re
+from pathlib import Path
 from typing import Any
 
 import cv2
@@ -221,7 +221,7 @@ def _prune_short_skeleton_spurs(skeleton: np.ndarray, min_branch_len: int) -> np
         pixels = set(zip(ys.tolist(), xs.tolist()))
         adjacency = {}
 
-        def neighbors(pixel):
+        def neighbors(pixel, adjacency=adjacency, pixels=pixels):
             if pixel not in adjacency:
                 adjacency[pixel] = _neighbors(pixel, pixels)
             return adjacency[pixel]
@@ -424,3 +424,95 @@ def _save_distance_outputs(matrix: np.ndarray, out_dir: Path) -> None:
 def _graph_json_payload(graph: dict) -> dict:
     # Graphs contain only JSON-native coordinates after construction/editing.
     return copy.deepcopy(graph)
+
+
+def _incident_edge_ids(graph: dict) -> dict[int, list[int]]:
+    inc: dict[int, list[int]] = {int(n["id"]): [] for n in graph["nodes"]}
+    for idx, edge in enumerate(graph["edges"]):
+        inc.setdefault(int(edge["u"]), []).append(int(idx))
+        inc.setdefault(int(edge["v"]), []).append(int(idx))
+    return inc
+
+
+def _edge_other_node(edge: dict, node_id: int) -> int:
+    if int(edge["u"]) == int(node_id):
+        return int(edge["v"])
+    return int(edge["u"])
+
+
+def _edge_path_oriented(edge: dict, src: int, dst: int) -> np.ndarray:
+    pts = _edge_path_array(edge)
+    if int(edge["u"]) == int(src) and int(edge["v"]) == int(dst):
+        return pts
+    if int(edge["u"]) == int(dst) and int(edge["v"]) == int(src):
+        return pts[::-1].copy()
+    return pts
+
+
+def _collapse_degree2_chains(graph: dict, max_passes: int = 4096) -> dict:
+    g = copy.deepcopy(graph)
+    for _ in range(max(1, int(max_passes))):
+        _refresh_graph_degrees(g)
+        node_map = {int(n["id"]): n for n in g["nodes"]}
+        inc = _incident_edge_ids(g)
+        target = -1
+        for node in g["nodes"]:
+            nid = int(node["id"])
+            if int(node.get("degree", 0)) != 2:
+                continue
+            if len(inc.get(nid, [])) != 2:
+                continue
+            if str(node.get("kind", "bend")) not in ("bend", "endpoint"):
+                continue
+            target = nid
+            break
+        if target < 0:
+            break
+
+        edge_ids = inc.get(target, [])
+        if len(edge_ids) != 2:
+            continue
+        e1 = g["edges"][edge_ids[0]]
+        e2 = g["edges"][edge_ids[1]]
+        a = _edge_other_node(e1, target)
+        b = _edge_other_node(e2, target)
+        if a == b:
+            node_map[target]["kind"] = "junction"
+            continue
+        p1 = _edge_path_oriented(e1, src=a, dst=target)
+        p2 = _edge_path_oriented(e2, src=target, dst=b)
+        merged = np.concatenate([p1, p2[1:]], axis=0).astype(np.float32)
+        if merged.shape[0] < 2:
+            continue
+
+        new_edges: list[dict] = []
+        for idx, edge in enumerate(g["edges"]):
+            if idx in edge_ids:
+                continue
+            new_edges.append(copy.deepcopy(edge))
+        new_edges.append(
+            {
+                "id": 0,
+                "u": int(a),
+                "v": int(b),
+                "path_xy": [[float(p[0]), float(p[1])] for p in merged.tolist()],
+                "length_px": float(_path_length(merged)),
+            }
+        )
+        g["edges"] = new_edges
+        g["nodes"] = [copy.deepcopy(n) for n in g["nodes"] if int(n["id"]) != int(target)]
+        _normalize_graph_ids_inplace(g)
+    _refresh_graph_degrees(g)
+    return g
+
+
+def _simplify_graph_hard(graph: dict) -> dict:
+    g = copy.deepcopy(graph)
+    g = _merge_close_nodes(g, max_dist=4.0)
+    g = _remove_short_terminal_edges(g, min_length=12.0, max_passes=8)
+    g = _collapse_degree2_chains(g)
+    g = _simplify_edge_paths(g, epsilon=1.55, smooth_iterations=2)
+    g = _remove_weak_graph_components(g, min_total_length=36.0)
+    g = _remove_short_terminal_edges(g, min_length=10.0, max_passes=4)
+    _refresh_graph_degrees(g)
+    return g

@@ -129,9 +129,9 @@ def test_browser_and_cli_paths_render_identically(tmp_path):
         settings = {**asdict(AverageTagWeightedGraphConfig(sample_count=4)), "stroke_width": setting}
         payload = snapshot_from_sources(settings, distances, sources)
         browser_png = render_png(payload)
-        graphs, _ = nearby_graph_inputs(rows)
+        graphs, cli_sources = nearby_graph_inputs(rows)
         synthesize_weighted_graph(
-            graphs, np.asarray(payload["weights"]), tmp_path / str(setting), color_rgb=(200, 60, 50), debug=False,
+            graphs, np.asarray(payload["weights"]), tmp_path / str(setting), sources=cli_sources, debug=False,
             seam_gap_px=settings["seam_gap_px"], min_detached_length_px=settings["min_detached_length_px"],
             max_components=settings["max_components"], detached_clearance_px=settings["detached_clearance_px"],
             stroke_width=setting)
@@ -150,7 +150,7 @@ def test_old_snapshot_settings_without_stroke_width_default_to_auto():
 
 
 def test_synthesis_version_was_bumped_for_the_rendering_change():
-    assert SYNTHESIS_VERSION == "web-weighted-graph-v3"
+    assert SYNTHESIS_VERSION == "web-weighted-graph-v4"
 
 
 def test_config_parses_stroke_width(tmp_path):

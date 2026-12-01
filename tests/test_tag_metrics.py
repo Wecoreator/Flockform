@@ -3,7 +3,26 @@ import unittest
 import cv2
 import numpy as np
 
-from flockform.masks.metrics import measure_tag, representative_color
+from flockform.masks.metrics import average_ink_color, measure_tag, representative_color
+
+
+def test_average_ink_follows_supported_hues():
+    def ink(colors, weights):
+        return average_ink_color([{"color_rgb": color} for color in colors], np.array(weights))
+
+    red, orange, green = [220, 30, 30], [230, 120, 25], [30, 180, 30]
+    r, g, b = ink([red, orange], [.5, .5])
+    assert r > g > b and g > ink([red], [1])[1]
+    tied = ink([red, green], [.5, .5])
+    assert tied == ink([red, green], [.5, .5])
+    assert tied[0] > tied[1]
+    green_heavy = ink([red, green], [.2, .8])
+    assert green_heavy[1] > green_heavy[0]
+    muted = ink([[90, 90, 90], red], [.99, .01])
+    assert len(set(muted)) == 1
+    with_green = ink([[120, 120, 120], green], [.65, .35])
+    assert with_green[1] > with_green[0]
+    assert ink([None, [999, 0, 0]], [.5, .5]) == (115, 115, 115)
 
 
 class TagMetricsTest(unittest.TestCase):

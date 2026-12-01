@@ -529,12 +529,11 @@ Applied to the relaxed graph, in this order:
   it and clips it to 2-24 px. An integer from 2 to 24 forces that width. If no tag can be
   measured, the width is 9 px. The synthesis summary reports the rendered width, the measured
   median and the setting.
-- **Colour**: the dominant colours of the selected tags are reduced to one observed colour
-  with `representative_color`. It converts them to Lab and picks the colour that has the
-  smallest weighted total Lab distance to all the others, using the location weights. This
-  is a weighted medoid, so the result is a colour that really occurred and does not turn
-  red, green and blue tags into brown. If no tag has a colour, a neutral grey
-  (123, 108, 113) is used.
+- **Colour**: stored ink colours contribute to a location-weighted lightness average in Lab.
+  Hue votes favour chromatic samples and taper over a 45-degree neighbourhood. The synthesis
+  averages the strongest hue group's directions and strengthens its chroma when the evidence
+  supports it. Lightness is capped for the white canvas, and chroma is reduced to fit sRGB.
+  Neutral inputs retain their weighted lightness. Missing colours fall back to neutral grey.
 - The ink coverage is blended over **white**: `rgb = 255 * (1 - a) + colour * a`. The
   output is an opaque 512 x 512 RGB PNG.
 

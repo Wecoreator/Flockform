@@ -6,7 +6,7 @@ imports here.
 from .selection import location_weights, select_location_tags
 
 # Bump whenever graph construction, synthesis or rendering semantics change.
-SYNTHESIS_VERSION = "web-weighted-graph-v3"
+SYNTHESIS_VERSION = "web-weighted-graph-v4"
 
 
 def snapshot_from_sources(settings: dict, distances_km: list[float], sources: list[dict]) -> dict:

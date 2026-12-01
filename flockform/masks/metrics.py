@@ -20,6 +20,60 @@ def representative_color(colors: list[list[int]], weights: list[float] | None = 
     return list(colors[int(np.argmin(distances @ mass))])
 
 
+def average_ink_color(sources: list[dict], weights: np.ndarray) -> tuple[int, int, int]:
+    """Average nearby paint hues without canceling opposing hues."""
+    colors, mass = [], []
+    for source, weight in zip(sources, weights):
+        rgb = source.get("color_rgb")
+        if (isinstance(rgb, (list, tuple)) and len(rgb) == 3
+                and all(isinstance(value, (int, float)) and 0 <= value <= 255 for value in rgb)):
+            colors.append(rgb)
+            mass.append(weight)
+    if not colors:
+        return (115, 115, 115)
+
+    lab = cv2.cvtColor(np.asarray(colors, np.float32).reshape(-1, 1, 3) / 255,
+                       cv2.COLOR_RGB2LAB)[:, 0]
+    mass = np.asarray(mass) / np.sum(mass)
+    lightness = min(float(lab[:, 0] @ mass), 68.)
+    axes = lab[:, 1:]
+    chroma = np.linalg.norm(axes, axis=1)
+    hues = np.arctan2(axes[:, 1], axes[:, 0])
+    delta = hues[:, None] - hues
+    distance = np.abs(np.arctan2(np.sin(delta), np.cos(delta)))
+    votes = np.maximum(1 - distance / (np.pi / 4), 0)
+    votes *= mass * np.clip((chroma - 8) / 24, 0, 1)
+    support = votes.sum(axis=1)
+    # Only samples with reliable hue can anchor the neighborhood.
+    anchor = int(np.argmax(np.where(chroma > 8, support, 0)))
+    confidence = float(np.clip((support[anchor] - .04) / .16, 0, 1))
+    direction = np.zeros(2, np.float32)
+    target = 0.
+    if confidence:
+        local = votes[anchor]
+        direction = local @ (axes / np.maximum(chroma[:, None], 1e-6))
+        direction /= np.linalg.norm(direction)
+        mean_chroma = float(local @ chroma / support[anchor])
+        target = min(mean_chroma * (1 + .25 * confidence), 65.) * confidence
+
+    # Find the highest chroma that survives conversion to sRGB at this hue
+    # and lightness. OpenCV clips RGB, so check the perceptual round trip.
+    low, high = 0., target
+    rgb = cv2.cvtColor(np.array([[[lightness, 0., 0.]]], np.float32), cv2.COLOR_LAB2RGB)
+    for step in range(10):
+        candidate = target if step == 0 else (low + high) / 2
+        point = np.array([[[lightness, *(direction * candidate)]]], np.float32)
+        converted = cv2.cvtColor(point, cv2.COLOR_LAB2RGB)
+        if np.linalg.norm(cv2.cvtColor(converted, cv2.COLOR_RGB2LAB) - point) <= .75:
+            rgb = converted
+            low = candidate
+            if step == 0:
+                break
+        else:
+            high = candidate
+    return tuple(np.rint(rgb[0, 0] * 255).astype(int).tolist())
+
+
 def _distance_map(binary: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
     """(mask used for measuring, its distance transform, scale). Bounds work on large masks."""
     h, w = binary.shape

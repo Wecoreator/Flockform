@@ -9,6 +9,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from ..masks.metrics import average_ink_color
+
 from .graph_core import (
     compact_nodes,
     prune_fragments,
@@ -258,7 +260,7 @@ def resolve_stroke_width(setting: int | str, graphs: list[dict], weights: np.nda
 
 def synthesize_weighted_graph(
     graphs: list[dict], weights: np.ndarray, out_dir: Path,
-    *, stroke_width: int | str = "auto", color_rgb: tuple[int, int, int] = (123, 108, 113),
+    *, stroke_width: int | str = "auto", color_rgb: tuple[int, int, int] | None = None,
     sources: list[dict] | None = None, seam_gap_px: int = 24,
     min_detached_length_px: float = 90., max_components: int = 8,
     detached_clearance_px: int = 6,
@@ -288,6 +290,8 @@ def synthesize_weighted_graph(
     out_dir.mkdir(parents=True, exist_ok=True)
     ids = [int(g["graph_id"]) for g in graphs]
     thickness, measured_width = resolve_stroke_width(stroke_width, graphs, w)
+    if color_rgb is None:
+        color_rgb = average_ink_color(sources or [], w)
 
     def colorize(ink: np.ndarray) -> np.ndarray:
         alpha = ink.astype(np.float32)[:, :, None] / 255.

@@ -10,12 +10,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ..masks.metrics import representative_color
 from .graph_inputs import graph_from_mask
 from .weighted_graph import synthesize_weighted_graph
-
-DEFAULT_COLOR = (123, 108, 113)
-
 
 def render_png(payload: dict, progress=None, preview=None) -> bytes:
     """Render the final average tag PNG from a server snapshot.
@@ -40,14 +36,11 @@ def render_png(payload: dict, progress=None, preview=None) -> bytes:
         graphs.append(graph)
     report("graphs", 1.0)
     weights = np.asarray(payload["weights"], dtype=np.float64)
-    colors = [(s["color_rgb"], weights[i]) for i, s in enumerate(sources)
-              if isinstance(s["color_rgb"], list) and len(s["color_rgb"]) == 3]
-    color = (tuple(representative_color([c for c, _ in colors], [w for _, w in colors]))
-             if colors else DEFAULT_COLOR)
     cfg = payload["settings"]
     with tempfile.TemporaryDirectory(prefix="graffiti-synthesis-") as directory:
         synthesize_weighted_graph(
-            graphs, weights, Path(directory), color_rgb=color, debug=False, progress=report,
+            graphs, weights, Path(directory), sources=[{"color_rgb": s.get("color_rgb")} for s in sources],
+            debug=False, progress=report,
             seam_gap_px=cfg["seam_gap_px"], min_detached_length_px=cfg["min_detached_length_px"],
             max_components=cfg["max_components"], detached_clearance_px=cfg["detached_clearance_px"],
             stroke_width=cfg.get("stroke_width", "auto"), preview=preview,

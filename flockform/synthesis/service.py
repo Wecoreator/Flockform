@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..config import PipelineConfig
-from ..masks.metrics import representative_color
 
 logger = logging.getLogger(__name__)
 
@@ -33,10 +32,9 @@ class SynthesisService:
             raise ValueError("Synthesis requires DATABASE_URL and finished masks in PostgreSQL")
         return self.store
 
-    def _render(self, graphs, weights, sources, *, color=None) -> dict:
+    def _render(self, graphs, weights, sources) -> dict:
         from .weighted_graph import synthesize_weighted_graph
         cfg = self.cfg.average_tag_weighted_graph
-        kwargs = {"color_rgb": color} if color is not None else {}
         report = synthesize_weighted_graph(
             graphs, weights, self.run_root / cfg.out_dir_name, sources=sources,
             seam_gap_px=cfg.seam_gap_px,
@@ -44,7 +42,7 @@ class SynthesisService:
             max_components=cfg.max_components,
             detached_clearance_px=cfg.detached_clearance_px,
             stroke_width=cfg.stroke_width,
-            debug=self.cfg.debug, **kwargs,
+            debug=self.cfg.debug,
         )
         logger.info("Weighted graph synthesis complete: %s",
                     report["outputs"]["final_rendered_average_tag"])
@@ -82,10 +80,7 @@ class SynthesisService:
             raise ValueError(f"Only {len(graphs)} of {cfg.sample_count} nearby masks produced graphs")
         weights = location_weights([s["distance_km"] for s in sources],
                                    cfg.distance_scale_km, cfg.distance_weight_floor)
-        colors = [(s["color_rgb"], weights[i]) for i, s in enumerate(sources)
-                  if isinstance(s["color_rgb"], list) and len(s["color_rgb"]) == 3]
-        color = tuple(representative_color([c for c, _ in colors], [w for _, w in colors])) if colors else (123, 108, 113)
-        report = self._render(graphs, weights, sources, color=color)
+        report = self._render(graphs, weights, sources)
         report["query"] = {"latitude": latitude, "longitude": longitude,
                            "nearest_count": cfg.sample_count,
                            "distance_scale_km": cfg.distance_scale_km,

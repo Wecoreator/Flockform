@@ -4,11 +4,28 @@ updates:
     directory: /web
     schedule:
       interval: monthly
+    groups:
+      web-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # Pyodide is pinned exactly: the vendored runtime and wheels must match.
+      - dependency-name: pyodide
   - package-ecosystem: pip
     directory: /
     schedule:
       interval: monthly
+    groups:
+      python-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

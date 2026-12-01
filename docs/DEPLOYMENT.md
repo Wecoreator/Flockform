@@ -36,7 +36,7 @@ use the installed script `flockform-export --out web/public/data`.
 
 | Setting | Where | Meaning |
 | --- | --- | --- |
-| `DATABASE_URL` | environment or `.env` | PostgreSQL URL. Required. A read-only role is enough (see [DATABASE.md](DATABASE.md#roles-and-least-privilege-container-setup)). |
+| `DATABASE_URL` | environment or `.env` | PostgreSQL URL. Required. A read-only role is enough (see [DATABASE.md](DATABASE.md#roles-and-privileges)). |
 | `FLOCKFORM_CONFIG` | environment | Path to the pipeline config. Default: the packaged `flockform/config.yaml`. |
 | `FLOCKFORM_MAX_RADIUS_KM` | environment | Maximum distance from a pin in kilometres, `0 < x <= 1000`. Default 10. |
 | `FLOCKFORM_MAP_STYLE_URL` | environment | HTTPS URL of a MapLibre style. Default `https://tiles.openfreemap.org/styles/positron`. |

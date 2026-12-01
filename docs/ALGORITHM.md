@@ -288,7 +288,7 @@ The coloured cells on the map are computed in the browser from `index.json`
 (`web/src/data.ts`, a port of `flockform/web/static_selection.py`).
 
 - Cells are squares in Web Mercator at level 14 (the size of a zoom-14 map tile). They
-  stay the same at every zoom level, so zooming in does not regroup samples.
+  split into level 15 cells at map zoom 15, halving each side.
 - If the current view would need more than about 5000 cells, the level is lowered one
   step at a time (cells double in size) until the count fits. The legend then says
   "Grouped overview".

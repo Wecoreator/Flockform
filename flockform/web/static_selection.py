@@ -48,9 +48,7 @@ def unproject(x, y):
 
 
 def coverage_grid(west, south, east, north, zoom):
-    # Keep the same local cells across zoom levels. Only large overview viewports
-    # need aggregation to bound payload/rendering cost, not a zoom-dependent grid.
-    level = LOCAL_COVERAGE_LEVEL
+    level = LOCAL_COVERAGE_LEVEL + (zoom >= 15)
     west_x, south_y = project(west, south)
     east_x, north_y = project(east, north)
     width = east_x - west_x if east >= west else MERCATOR_WORLD - west_x + east_x
@@ -146,4 +144,4 @@ def coverage_cells(index: dict, west, south, east, north, zoom=10, by_photo=None
                              [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]}})
     return {"type": "FeatureCollection", "features": features,
             "grid": {"cell_size_projected_m": step,
-                     "aggregated": step > MERCATOR_WORLD / (2 ** LOCAL_COVERAGE_LEVEL)}}
+                     "aggregated": step > MERCATOR_WORLD / (2 ** (LOCAL_COVERAGE_LEVEL + (zoom >= 15)))}}

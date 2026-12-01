@@ -18,7 +18,7 @@ export type Summary = { tag_count: number; photo_count: number; location_count: 
 export type WorkerMessage =
   | { type: 'progress'; stage: string; fraction: number }
   | { type: 'ready' }
-  | { type: 'tiles'; tiles: string[] }
+  | { type: 'tiles'; tiles: string[]; reachKm: number }
   | { type: 'done'; png: Uint8Array<ArrayBuffer>; summary: Summary }
   | { type: 'error'; message: string };
 
@@ -103,7 +103,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     const recipe = JSON.parse(call(py, '_build', candidatesJson, JSON.stringify(masks), count, settings) as string) as
       { error?: string; snapshot: { sources: { normalized: string }[] }; summary: Summary };
     if (recipe.error) throw new Error('Not enough usable tags are available here. Choose fewer samples or another location.');
-    post({ type: 'tiles', tiles: recipe.snapshot.sources.map((source) => source.normalized) });
+    post({ type: 'tiles', reachKm: recipe.summary.max_distance_km, tiles: recipe.snapshot.sources.map((source) => source.normalized) });
 
     const result = call(py, '_render', JSON.stringify(recipe.snapshot));
     const png = result.toJs() as Uint8Array<ArrayBuffer>;

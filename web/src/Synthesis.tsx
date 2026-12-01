@@ -28,7 +28,8 @@ export function Mosaic({ tiles, run }: { tiles: string[]; run: RunState }) {
   const reading = run.stage === 'graphs';
   const passed = run.plan.indexOf(run.stage) > run.plan.indexOf('graphs');
   const read = passed ? tiles.length : reading ? Math.floor(run.fraction * tiles.length) : 0;
-  return <div className={`mosaic ${passed ? 'settled' : ''}`} style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }} aria-hidden="true">
+  const finishing = run.stage === 'relax' || run.stage === 'finish';
+  return <div className={`mosaic ${passed ? 'settled' : ''} ${finishing ? 'finishing' : ''}`} style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }} aria-hidden="true">
     {tiles.map((src, i) => <img key={i} className={i < read ? 'tile read' : i === read && reading ? 'tile active' : 'tile'} src={src} alt="" />)}
   </div>;
 }

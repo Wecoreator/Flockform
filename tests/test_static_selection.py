@@ -64,12 +64,13 @@ def test_coverage_grid_handles_dateline_poles_and_large_views():
     assert (right - left + 1) * (top - bottom + 1) <= 5000
 
 
-def test_local_coverage_grid_does_not_change_at_zoom_thresholds():
-    bounds = (13.35, 52.49, 13.5, 52.56)
-    grid = coverage_grid(*bounds, 10)
-    assert all(coverage_grid(*bounds, zoom) == grid for zoom in range(8, 19))
-    # Zooming into a smaller viewport retains the same globally anchored cell size.
-    assert coverage_grid(13.4, 52.52, 13.43, 52.54, 16)[0] == grid[0]
+def test_local_coverage_grid_gains_one_level_at_close_zoom():
+    bounds = (13.4, 52.52, 13.43, 52.54)
+    standard = coverage_grid(*bounds, 10)
+    detail = coverage_grid(*bounds, 15)
+    assert coverage_grid(*bounds, 14.99) == standard
+    assert detail[0] == standard[0] / 2
+    assert coverage_grid(*bounds, 18) == detail
 
 
 def test_coverage_reports_overview_aggregation():

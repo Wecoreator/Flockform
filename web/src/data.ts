@@ -10,7 +10,7 @@ export type Config = {
 export type Index = { format: number; shard_zoom: number; photos: [number, number, number][]; tags: [number, number][] };
 export type Candidate = { photo_id: number; tag_index: number; latitude: number; longitude: number; distance_km: number };
 export type Mask = { n: string; s: string; c: number[] | null };
-export type Coverage = FeatureCollection & { grid: { cell_size_projected_m: number; aggregated: boolean } };
+export type Coverage = FeatureCollection & { visibleTagCount: number; grid: { cell_size_projected_m: number; aggregated: boolean } };
 export type Loaded = { index: Index; byPhoto: number[][] };
 
 export const DATA_URL = `${import.meta.env?.BASE_URL ?? '/'}data/`;
@@ -138,8 +138,8 @@ export function unproject(x: number, y: number): [number, number] {
   return [deg(x / MERCATOR_RADIUS), deg(Math.atan(Math.sinh(y / MERCATOR_RADIUS)))];
 }
 
-function coverageGrid(west: number, south: number, east: number, north: number): [number, number, number, number, number] {
-  let level = LOCAL_COVERAGE_LEVEL;
+function coverageGrid(west: number, south: number, east: number, north: number, localLevel: number): [number, number, number, number, number] {
+  let level = localLevel;
   const [westX, southY] = project(west, south);
   const [eastX, northY] = project(east, north);
   const width = east >= west ? eastX - westX : MERCATOR_WORLD - westX + eastX;
@@ -203,14 +203,21 @@ export function insufficientMessage(available: number, radiusKm: number) {
   return `Only ${available} usable tags are available within ${radiusKm} km. Choose fewer samples or another location.`;
 }
 
-export function coverageCells(data: Loaded, west: number, south: number, east: number, north: number): Coverage {
+export function coverageCells(data: Loaded, west: number, south: number, east: number, north: number, zoom = 10): Coverage {
   const { index, byPhoto } = data;
-  const [step, left, right, bottom, top] = coverageGrid(west, south, east, north);
+  const localLevel = LOCAL_COVERAGE_LEVEL + (zoom >= 15 ? 1 : 0);
+  const [step, left, right, bottom, top] = coverageGrid(west, south, east, north, localLevel);
   const [cellWest, cellSouth] = unproject(left * step - MERCATOR_HALF_WORLD, bottom * step - MERCATOR_HALF_WORLD);
   const [cellEast, cellNorth] = unproject((right + 1) * step - MERCATOR_HALF_WORLD, (top + 1) * step - MERCATOR_HALF_WORLD);
   const cells = new Map<number, { x: number; y: number; tags: number; photos: number }>();
+  let visibleTagCount = 0;
   index.photos.forEach(([, lat, lon], row) => {
-    if (!byPhoto[row].length || !(cellSouth <= lat && lat <= cellNorth)) return;
+    const tags = byPhoto[row].length;
+    if (!tags) return;
+    if (south <= lat && lat <= north && (west <= east ? west <= lon && lon <= east : lon >= west || lon <= east)) {
+      visibleTagCount += tags;
+    }
+    if (!(cellSouth <= lat && lat <= cellNorth)) return;
     const inside = west <= east ? (cellWest <= lon && lon <= cellEast) : (lon >= cellWest || lon <= cellEast);
     if (!inside) return;
     const [px, py] = project(lon, lat);
@@ -218,7 +225,7 @@ export function coverageCells(data: Loaded, west: number, south: number, east: n
     const y = Math.floor(Math.min(Math.max(py + MERCATOR_HALF_WORLD, 0), MERCATOR_WORLD - 1e-6) / step);
     const key = x * 4294967296 + y;
     const cell = cells.get(key) ?? { x, y, tags: 0, photos: 0 };
-    cell.tags += byPhoto[row].length;
+    cell.tags += tags;
     cell.photos += 1;
     cells.set(key, cell);
   });
@@ -228,6 +235,6 @@ export function coverageCells(data: Loaded, west: number, south: number, east: n
     return { type: 'Feature' as const, properties: { tag_count: tags, photo_count: photos },
              geometry: { type: 'Polygon' as const, coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]] } };
   });
-  return { type: 'FeatureCollection', features,
-           grid: { cell_size_projected_m: step, aggregated: step > MERCATOR_WORLD / (2 ** LOCAL_COVERAGE_LEVEL) } };
+  return { type: 'FeatureCollection', features, visibleTagCount,
+           grid: { cell_size_projected_m: step, aggregated: step > MERCATOR_WORLD / (2 ** localLevel) } };
 }

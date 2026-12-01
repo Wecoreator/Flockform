@@ -7,10 +7,18 @@ import pytest
 
 pytest.importorskip("torch")
 
-from flockform.clip_gate import GateConfig, decide_summary
 from flockform.config import BiRefNetStageConfig, load_pipeline_config
-from flockform.database import extraction_config, processing_version
-from flockform.segmentation import BiRefNetCropStage
+from flockform.ingestion.stages.clip_gate import GateConfig, decide_summary
+from flockform.ingestion.stages.segmentation import BiRefNetCropStage
+from flockform.storage.database import extraction_config, processing_version
+
+
+def drain(steps):
+    while True:
+        try:
+            next(steps)
+        except StopIteration as done:
+            return done.value
 
 
 def stage(gate):
@@ -22,7 +30,9 @@ def stage(gate):
     def segment(rgb, crop_index):
         obj.calls.append((crop_index, rgb.shape))
         return np.ones(rgb.shape[:2], np.float32), np.full(rgb.shape[:2], 255, np.uint8), {}
-    obj._segment_single_crop = segment
+        yield  # makes this a generator like the real per-crop steps
+    obj._segment_single_crop_steps = segment
+    obj.run = lambda *args, **kwargs: drain(obj.run_steps(*args, **kwargs))
     return obj
 
 
@@ -101,7 +111,7 @@ def test_blank_wall_exception_does_not_override_positive_floor_or_other_negative
 
 @pytest.mark.parametrize('enabled', [True, False])
 def test_ingestion_wiring_reuses_detector_clip_and_disable_needs_no_gate(monkeypatch, tmp_path, enabled):
-    from flockform import ingestion
+    from flockform.ingestion import service as ingestion
     cfg, _ = load_pipeline_config(Path(__file__).resolve().parents[1]/'flockform/config.yaml', environment_overrides=False)
     cfg = replace(cfg, clip_gate=replace(cfg.clip_gate, enabled=enabled))
     shared_clip = object()
@@ -115,7 +125,6 @@ def test_ingestion_wiring_reuses_detector_clip_and_disable_needs_no_gate(monkeyp
     obj.cfg = cfg
     obj.preprocessing_stage = None
     obj.show_progress = False
-    obj._batch_progress = False
     obj._initialize_stages()
     gate = obj.segmentation_stage.pre_segmentation_gate
     if enabled:

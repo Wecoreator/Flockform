@@ -2,9 +2,9 @@
 import cv2
 import numpy as np
 
-from flockform.database import _png
-from flockform.skeleton import SkeletonizationStage
-from flockform.weighted_graph_inputs import graph_from_mask
+from flockform.storage.database import _png
+from flockform.masks.skeleton import SkeletonizationStage
+from flockform.synthesis.graph_inputs import graph_from_mask
 
 # (photo_id, latitude, longitude): three spots around Berlin, two photos each.
 PHOTOS = [(1, 52.5200, 13.4050), (2, 52.5203, 13.4054),

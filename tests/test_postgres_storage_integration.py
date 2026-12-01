@@ -17,8 +17,8 @@ import pytest
 from PIL import Image
 from psycopg import sql
 
-from flockform.asset_storage import PostgresOriginalStorage
-from flockform.database import ExtractionStore, StoredMask
+from flockform.storage.asset_storage import PostgresOriginalStorage
+from flockform.storage.database import ExtractionStore, StoredMask
 
 
 @pytest.fixture
@@ -63,6 +63,18 @@ def save(store, data, version, masks):
     return store.photo_id(digest)
 
 
+def tag_indexes(store, data, version):
+    """Tag indexes of the current extraction if it has this processing version, else None."""
+    row = store.conn.execute("""
+        SELECT p.id FROM graffiti_photos p JOIN current_extractions e ON e.photo_id = p.id
+        WHERE p.content_sha256 = %s AND e.processing_version = %s
+    """, (sha256(data).hexdigest(), version * 64)).fetchone()
+    if row is None:
+        return None
+    return [r[0] for r in store.conn.execute(
+        "SELECT tag_index FROM graffiti_tags WHERE photo_id = %s ORDER BY tag_index", (row[0],)).fetchall()]
+
+
 def test_originals_are_deduplicated_and_latest_results_replace_old(store):
     data = original()
     photo_id = save(store, data, "a", [mask(0)])
@@ -71,8 +83,8 @@ def test_originals_are_deduplicated_and_latest_results_replace_old(store):
     assert store.conn.execute("SELECT count(*) FROM graffiti_photos").fetchone()[0] == 1
     assert store.conn.execute("SELECT count(*) FROM current_extractions").fetchone()[0] == 1
     assert store.get_original(photo_id) == data
-    assert store.load(sha256(data).hexdigest(), "a" * 64) is None
-    assert [m.index for m in store.load(sha256(data).hexdigest(), "b" * 64)[1]] == [2, 3]
+    assert tag_indexes(store, data, "a") is None
+    assert tag_indexes(store, data, "b") == [2, 3]
     # Normal photos without GPS must still be usable in batch synthesis.
     rows = store.masks_for_photos([photo_id], 50, 17)
     assert len(rows) == 2 and rows[0].latitude is None
@@ -83,8 +95,8 @@ def test_failed_replacement_keeps_previous_extraction(store):
     save(store, data, "a", [mask(0)])
     with pytest.raises(psycopg.errors.UniqueViolation):
         save(store, data, "b", [mask(1), mask(1)])
-    assert store.load(sha256(data).hexdigest(), "b" * 64) is None
-    assert [m.index for m in store.load(sha256(data).hexdigest(), "a" * 64)[1]] == [0]
+    assert tag_indexes(store, data, "b") is None
+    assert tag_indexes(store, data, "a") == [0]
 
 
 def test_spatial_selection_includes_all_boundary_location_tags(store):

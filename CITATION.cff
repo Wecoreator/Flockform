@@ -6,6 +6,7 @@ type: software
 authors:
   - family-names: "Ammann"
     given-names: "Paul"
+    orcid: "https://orcid.org/0009-0005-9326-755X"
 version: "0.1.0"
 date-released: "2026-12-01"
 license: MIT

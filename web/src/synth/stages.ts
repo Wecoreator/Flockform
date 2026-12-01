@@ -1,24 +1,24 @@
 // Stage plan and progress math for the in-browser synthesis.
 // Weights are rough seconds on a fast desktop; they only shape the bar, they are not promises.
-export type StageId = 'locate' | 'download' | 'boot' | 'graphs' | 'vote' | 'force' | 'relax' | 'finish' | 'save';
+export type StageId = 'locate' | 'download' | 'boot' | 'graphs' | 'vote' | 'force' | 'relax' | 'fetch' | 'finish';
 
 export const STAGES: Record<StageId, { label: string; weight: number }> = {
   locate: { label: 'Finding nearby tags', weight: 1 },
   download: { label: 'Downloading the rendering engine', weight: 12 },
   boot: { label: 'Starting the engine', weight: 6 },
+  fetch: { label: 'Fetching tag outlines', weight: 1 },
   graphs: { label: 'Tracing tag outlines', weight: 8 },
   vote: { label: 'Choosing shapes to combine', weight: 1 },
   force: { label: 'Measuring local influence', weight: 4 },
   relax: { label: 'Shaping the mark', weight: 2.5 },
   finish: { label: 'Cleaning up strokes', weight: 4.5 },
-  save: { label: 'Saving to the shared cache', weight: 0.5 },
 };
 
 export function planStages(opts: { coldEngine: boolean; engineRunning: boolean }): StageId[] {
   const plan: StageId[] = ['locate'];
   if (opts.coldEngine && !opts.engineRunning) plan.push('download');
   if (!opts.engineRunning) plan.push('boot');
-  return [...plan, 'graphs', 'vote', 'force', 'relax', 'finish', 'save'];
+  return [...plan, 'fetch', 'graphs', 'vote', 'force', 'relax', 'finish'];
 }
 
 export const totalWeight = (plan: StageId[]) => plan.reduce((sum, id) => sum + STAGES[id].weight, 0);

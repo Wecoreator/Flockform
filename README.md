@@ -17,6 +17,10 @@ pin and sample count always give the same image.
 The whole synthesis runs in your browser. The site is static: there is no server, and your
 pin never leaves your device.
 
+Graffiti used by this non-commercial project is not manually reviewed and may contain
+offensive or illegal content. Its inclusion is for representation only and does not imply
+affiliation with or endorsement of its creators or content.
+
 ## How it works
 
 1. **Ingestion (offline, GPU).** Geotagged photos go through a detector for graffiti
@@ -57,7 +61,8 @@ flowchart LR
 ### a) Try the website
 
 Open <https://wecoreator.github.io/Flockform/>, click the map (coloured cells
-show where tags exist) or enter coordinates, choose a sample count and press the generate button. The first run
+show where tags exist), then press the generate button. Coordinates and sample count are
+available under Advanced settings. The first run
 downloads the rendering engine (about 27 MB), which your browser then caches.
 
 ### b) Run the site locally with demo data

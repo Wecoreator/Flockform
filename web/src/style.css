@@ -37,6 +37,7 @@ input { width: 100%; border: 1px solid var(--muted); background: #fff; border-ra
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 18px 0; }.stats div { display: flex; flex-direction: column; gap: 5px; }.stats strong { font-size: 19px; font-weight: 500; }.stats span { font-size: 10px; color: var(--muted); }
 .result-actions { display: flex; gap: 8px; }.result-actions > * { flex: 1; }
 details { margin-top: 24px; border-top: 1px solid var(--steel); padding-top: 17px; font-size: 11px; color: var(--muted); line-height: 1.7; }summary { cursor: pointer; color: var(--muted); }
+.advanced-settings { margin-top: 0; padding-top: 12px; }.advanced-settings .coordinates { margin-top: 12px; }
 .map-placeholder { display: flex; align-items: center; justify-content: center; gap: 20px; background: var(--concrete); min-height: 380px; color: var(--muted); }
 @keyframes breathe { 50% { opacity: .4; } }
 @media (prefers-reduced-motion: reduce) { .loading .empty-result { animation: none; } }

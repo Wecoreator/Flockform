@@ -1,8 +1,10 @@
 """The Pyodide code bundle and the native render of a recipe snapshot."""
 import base64
+import json
 import zipfile
 from dataclasses import asdict
 from io import BytesIO
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -24,6 +26,15 @@ def test_code_bundle_is_deterministic_and_complete():
     expected |= {"flockform/" + module.replace(".", "/") + ".py" for module in SYNTHESIS_MODULES}
     assert names == expected
     assert not any(part in name for name in names for part in ("storage", "ingestion", "config", "web"))
+
+
+def test_committed_site_bundles_match_synthesis_source():
+    data, digest = build_code_bundle()
+    root = Path(__file__).resolve().parents[1] / "web"
+    for directory in (root / "public" / "data", root / "demo-data"):
+        config = json.loads((directory / "config.json").read_text(encoding="utf-8"))
+        assert config["code_url"] == f"code-{digest}.zip"
+        assert (directory / config["code_url"]).read_bytes() == data
 
 
 def test_browser_render_png_produces_512_png():

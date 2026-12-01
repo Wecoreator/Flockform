@@ -5,6 +5,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+pytest.importorskip("torch")
+
 from flockform.clip_gate import GateConfig, decide_summary
 from flockform.config import BiRefNetStageConfig, load_pipeline_config
 from flockform.database import extraction_config, processing_version

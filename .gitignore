@@ -16,3 +16,7 @@ web/dist/
 web/public/pyodide/
 .ruff_cache/
 *.egg-info/
+
+test-results/
+.runtime/
+dist/

@@ -1,0 +1,188 @@
+import argparse
+import json
+import os
+import uuid
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from . import db
+from .config import Config, load
+
+
+def area_id(value):
+    with db.connect() as conn:
+        if not value:
+            rows = conn.execute("SELECT DISTINCT ON(name) id,name FROM crawler.areas ORDER BY name,created_at DESC").fetchall()
+            if len(rows)!=1:
+                raise RuntimeError("Specify --area when the database contains zero or multiple named areas")
+            return rows[0]["id"]
+        row = conn.execute("SELECT id FROM crawler.areas WHERE id=%s OR name=%s ORDER BY created_at DESC LIMIT 1",(value,value)).fetchone()
+    if not row:
+        raise RuntimeError("Area not found; run mapping first")
+    return row["id"]
+
+
+def run_mapping(args):
+    from .mapping_console import MappingConsole
+    with MappingConsole() as progress:
+        try:
+            _run_mapping(args, progress)
+        except KeyboardInterrupt:
+            progress.notify("Interrupted. Committed progress is saved; resume using the area ID printed above. In-flight leases expire automatically.")
+            raise SystemExit(130) from None
+
+
+def _run_mapping(args, progress):
+    from .mapping import finalize, map_cell, register
+    from .worker import Heartbeats
+    progress.notify("Loading area configuration and extraction pipeline")
+    config = load(args.config) if args.config else None
+    aid = register(config, notify=progress.notify, refresh=getattr(args, 'refresh', False)) if config else area_id(args.area)
+    print(json.dumps({"area_id":aid}),flush=True)
+    with db.connect() as conn:
+        progress.refresh(conn,aid)
+        if config is None:
+            config = Config.model_validate(conn.execute("SELECT config FROM crawler.areas WHERE id=%s",(aid,)).fetchone()["config"])
+        wid = uuid.uuid4()
+        heart = Heartbeats(wid,aid,"mapping",config.workers.lease_seconds)
+        heart.thread.start()
+        count = 0
+        try:
+            while not args.max_tasks or count<args.max_tasks:
+                task = db.claim(conn,aid,"map",wid,config.workers.lease_seconds,config.workers.max_attempts,args.region)
+                if not task:
+                    break
+                progress.notify(f"Mapping cell {task['ordinal']+1:,} | attempt {task['attempts']}")
+                heart.add(task)
+                try:
+                    map_cell(conn,task,config,notify=progress.notify)
+                except db.LeaseLost:
+                    progress.notify("Lease lost; this worker's uncommitted results were discarded")
+                except Exception as exc:
+                    db.fail(conn,task,f"{type(exc).__name__}: {str(exc)[:1000]}",config.workers.max_attempts)
+                    progress.notify(f"ERROR: {type(exc).__name__}: {str(exc)[:500]} | retry state saved to database")
+                finally:
+                    heart.remove(task)
+                count += 1
+                progress.refresh(conn,aid)
+            ready = finalize(conn,aid,config,notify=progress.notify)
+            progress.refresh(conn,aid)
+            progress.notify("Mapping READY; route planning complete" if ready else
+                "Mapping INCOMPLETE. Pending, delayed, leased or failed tasks remain; resume with --area " + aid)
+        finally:
+            heart.close()
+    print(json.dumps({"area_id":aid,"mapping_ready":ready,"task_batches":count}),flush=True)
+
+
+def main():
+    load_dotenv(Path.cwd() / ".env", override=False)
+    import sys
+    if sys.argv[1:2] == ["monitor"]:
+        # Read-only TUI: skip schema initialization (which may need admin credentials).
+        from .monitor import main as monitor_main
+        raise SystemExit(monitor_main(sys.argv[2:]))
+    parser = argparse.ArgumentParser(description="PostgreSQL-backed Mapillary to full Flockform ingestion")
+    commands = parser.add_subparsers(dest="command",required=True)
+    commands.add_parser("init",help="Auto-create compatible schemas/PostGIS; uses DATABASE_ADMIN_URL if supplied")
+    map_parser = commands.add_parser("map",help="Map area first, checkpointing every metadata page to PostgreSQL")
+    source = map_parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--config")
+    source.add_argument("--area",help="Resume from the DB snapshot; no local config required")
+    map_parser.add_argument("--max-tasks",type=int,default=20,help="Mapping task/page batches; 0 explicitly processes all available tasks")
+    map_parser.add_argument("--region")
+    map_parser.add_argument('--refresh', action='store_true',
+        help='Create a new additive discovery revision; keep all existing queues/results')
+    worker = commands.add_parser("worker",help="One persistent full-ingestion worker; may run concurrently on multiple VMs")
+    worker.add_argument("--area")
+    worker.add_argument("--region")
+    worker.add_argument("--limit",type=int,default=0)
+    worker.add_argument("--device",choices=["cpu","cuda","auto"],help="Override the saved device policy for this worker only")
+    worker.add_argument('--scheduling-profile', help='Use ONLY the workers section of this profile; keep saved selection/processing')
+    worker.add_argument('--timings', action='store_true',
+        help='Print bounded stage/SQL timing summaries; no extraction settings changed')
+    worker.add_argument('--timings-every', type=int, default=100,
+        help='Acknowledged tasks per timing summary (default: 100; requires --timings)')
+    worker.add_argument('--optimize-io', action='store_true',
+        help='Opt in to atomic rate reservations and ordered persistence pipelines')
+    worker.add_argument('--optimize-rate-limit', action='store_true',
+        help='Opt in only to single-statement rate reservations (for A/B testing)')
+    worker.add_argument('--pipeline-writes', action='store_true',
+        help='Opt in only to ordered photo/mask write pipelines (for A/B testing)')
+    run = commands.add_parser("run",help="Autodetect GPUs and run a bounded adaptive worker supervisor")
+    run.add_argument("--area")
+    status = commands.add_parser("status",help="Database-derived progress; no local logs needed")
+    status.add_argument("--area")
+    status.add_argument("--watch",action="store_true")
+    status.add_argument("--json",action="store_true")
+    serve = commands.add_parser("serve",help="Authenticated dashboard/API; requires MANAGEMENT_TOKEN")
+    serve.add_argument("--host",default="127.0.0.1")
+    serve.add_argument("--port",type=int,default=8080)
+    commands.add_parser("monitor", add_help=False,
+        help="Interactive read-only run monitor TUI (coverage, quality, workers); see graffiti monitor --help")
+    retry = commands.add_parser("retry",help="Explicitly requeue dead tasks after correcting the cause")
+    retry.add_argument("--area",required=True)
+    args = parser.parse_args()
+    if getattr(args,"max_tasks",0)<0 or getattr(args,"limit",0)<0:
+        parser.error("Limits must be nonnegative")
+    if getattr(args, 'refresh', False) and not args.config:
+        parser.error('--refresh requires --config; resume interrupted mapping with --area instead')
+    if getattr(args, 'timings_every', 100) < 1:
+        parser.error('--timings-every must be positive')
+    if args.command=="init":
+        db.initialize();print("PostgreSQL/PostGIS and Flockform/crawler schemas ready");return
+    if args.command == "map":
+        from rich.console import Console
+        console = Console()
+        console.print("Starting mapping: connecting to PostgreSQL and checking/initializing tables...", markup=False)
+        with console.status("PostgreSQL setup (verified TLS, schema and permissions)..."):
+            db.initialize()
+        console.print("PostgreSQL ready.", markup=False)
+    else:
+        db.initialize()  # Idempotent fast check; first startup bootstraps with admin URL.
+    if args.command=="map":
+        run_mapping(args)
+    elif args.command=="worker":
+        import logging
+        logging.basicConfig(level=logging.INFO,format="%(asctime)s %(levelname)s %(message)s")
+        print(f"Starting worker | device: {args.device or 'saved area policy'} | photo limit: {args.limit or 'all remaining'} | loading full ingestion models on demand",flush=True)
+        from .worker import run
+        options = {}
+        if args.scheduling_profile:
+            options['scheduling_profile'] = args.scheduling_profile
+        from contextlib import ExitStack
+        aid = area_id(args.area)
+        with ExitStack() as stack:
+            if args.optimize_io or args.optimize_rate_limit or args.pipeline_writes:
+                from .io_optimizations import enabled as optimize_io
+                stack.enter_context(optimize_io(
+                    rate_limit=args.optimize_io or args.optimize_rate_limit,
+                    pipeline_writes=args.optimize_io or args.pipeline_writes))
+            # Install timing wrappers last so function totals include pipeline flushes.
+            if args.timings:
+                from .timings import enabled
+                stack.enter_context(enabled(args.timings_every))
+            run(aid,region=args.region,limit=args.limit,device_override=args.device, **options)
+    elif args.command=="run":
+        from .supervisor import run_supervisor
+        run_supervisor(area_id(args.area))
+    elif args.command=="status":
+        from .progress import display, snapshot
+        aid = area_id(args.area) if args.area else None
+        if args.json:
+            print(json.dumps(snapshot(aid),default=str,indent=2))
+        else:
+            display(aid,args.watch)
+    elif args.command=="serve":
+        if not os.getenv("MANAGEMENT_TOKEN"):
+            parser.error("MANAGEMENT_TOKEN is required; never expose the database/dashboard without authentication")
+        import uvicorn
+        uvicorn.run("flockform.crawler.api:public",host=args.host,port=args.port)
+    elif args.command=="retry":
+        with db.connect() as conn:
+            result = conn.execute("UPDATE crawler.tasks SET status='retry',attempts=0,available_at=now(),error=NULL WHERE area_id=%s AND status='dead'",(area_id(args.area),))
+            print(f"Requeued {result.rowcount} tasks")
+
+
+if __name__=="__main__":
+    main()

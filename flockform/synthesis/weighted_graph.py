@@ -10,7 +10,6 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from ..masks.metrics import average_ink_color
-
 from .graph_core import (
     compact_nodes,
     prune_fragments,

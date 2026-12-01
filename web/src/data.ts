@@ -1,5 +1,5 @@
 // Static data access plus TypeScript ports of flockform/web/static_selection.py and the coverage /
-// pin helpers in flockform/web/sources.py. Keep float operations in the same order as the Python.
+// pin helpers in flockform/web/static_selection.py. Keep float operations in the same order as the Python.
 import type { FeatureCollection } from 'geojson';
 
 export type Settings = Record<string, unknown> & { sample_count: number };
@@ -88,7 +88,7 @@ export async function loadMasks(tags: TagRef[], zoom: number, base = DATA_URL, o
   return masks;
 }
 
-// ---- geometry (ports of sources.py / static_selection.py) ----------------------------------
+// ---- geometry (ports of static_selection.py) ----------------------------------
 
 const MERCATOR_RADIUS = 6378137.0;
 const MERCATOR_HALF_WORLD = Math.PI * MERCATOR_RADIUS;

@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from flockform.browser_recipe import build_recipe, select_rows, snapshot_from_sources, summary_from_rows
 from flockform.config import load_pipeline_config
-from flockform.database import NearbyMask, select_location_tags
+from flockform.storage.database import NearbyMask, select_location_tags
+from flockform.synthesis.recipe import build_recipe, select_rows, snapshot_from_sources, summary_from_rows
 from flockform.web import export_static
 from flockform.web import static_selection as ss
 from flockform.web.demo_data import DemoSource
@@ -50,7 +50,7 @@ def test_demo_export_files_and_schema(demo):
     assert (out / config["code_url"]).is_file()
     with zipfile.ZipFile(out / config["code_url"]) as z:
         names = z.namelist()
-    assert "flockform/selection.py" in names and "flockform/browser_recipe.py" in names
+    assert "flockform/synthesis/selection.py" in names and "flockform/synthesis/recipe.py" in names
     assert sum(f.stat().st_size for f in out.rglob("*") if f.is_file()) < 300_000
 
 
@@ -133,7 +133,7 @@ def test_build_recipe_matches_row_based_reference(demo):
 
 
 def test_demo_snapshot_renders(demo):
-    from flockform.browser_synthesis import render_png
+    from flockform.synthesis.browser import render_png
     out, _ = demo
     index = json.loads((out / "index.json").read_text())
     config = json.loads((out / "config.json").read_text())

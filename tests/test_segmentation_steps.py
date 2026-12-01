@@ -5,7 +5,15 @@ import numpy as np
 import pytest
 
 from flockform.config import BiRefNetStageConfig
-from flockform.segmentation import BiRefNetCropStage, _drain
+from flockform.ingestion.stages.segmentation import BiRefNetCropStage
+
+
+def drain(steps):
+    while True:
+        try:
+            next(steps)
+        except StopIteration as done:
+            return done.value
 
 
 class Segmenter:
@@ -60,9 +68,9 @@ class Boxes:
 
 
 @pytest.mark.parametrize('fast', [False, True])
-def test_steps_match_blocking_run_and_keep_forwards_in_segment_steps(fast):
+def test_steps_are_deterministic_and_keep_forwards_in_segment_steps(fast):
     rgb = np.random.default_rng(1).integers(0, 255, (64, 80, 3), dtype=np.uint8)
-    blocking = stage([], fast_path_enabled=fast).run(rgb, Boxes())
+    blocking = drain(stage([], fast_path_enabled=fast).run_steps(rgb, Boxes()))
     log = []
     obj = stage(log, fast_path_enabled=fast)
     steps = obj.run_steps(rgb, Boxes())
@@ -86,10 +94,3 @@ def test_steps_match_blocking_run_and_keep_forwards_in_segment_steps(fast):
     assert same(blocking, stepped)
     # The fallback ladder (several forwards/evaluations per crop) was exercised.
     assert sum(e[0] == 'evaluate' for e in log) > len(Boxes.boxes_xyxy)
-
-
-def test_drain_returns_generator_value():
-    def gen():
-        yield 'segment'
-        return 7
-    assert _drain(gen()) == 7

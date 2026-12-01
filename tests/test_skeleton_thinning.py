@@ -1,7 +1,7 @@
 import numpy as np
 
-from flockform.average_tag_graph import _prune_short_skeleton_spurs
-from flockform.skeleton import SkeletonizationStage
+from flockform.masks.skeleton import SkeletonizationStage
+from flockform.synthesis.graph_render import _prune_short_skeleton_spurs
 
 
 def test_thinning_matches_zhang_suen_for_every_neighbor_pattern():

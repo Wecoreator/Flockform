@@ -1,12 +1,11 @@
 """Build the synthesis recipe (snapshot + summary) from selected tags. numpy only.
 
-Runs in the visitor's browser (Pyodide) and natively on the server-side cache code, so
-both produce byte-identical snapshots. No database, config or web imports here.
+Runs in the visitor's browser (Pyodide) and natively in the tests. No database, config or web
+imports here.
 """
 from .selection import location_weights, select_location_tags
 
 # Bump whenever graph construction, synthesis or rendering semantics change.
-# v2: synthesis runs in the visitor's browser, so the server runtime is no longer part of the key.
 SYNTHESIS_VERSION = "web-weighted-graph-v2"
 
 

@@ -1,7 +1,7 @@
 """Geographic selection and positive-weight synthesis contracts."""
 
-from pathlib import Path
 from contextlib import nullcontext
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -11,7 +11,7 @@ import pytest
 from flockform.artifacts import RunArtifactWriter
 from flockform.config import load_pipeline_config
 from flockform.database import ExtractionStore, location_weights
-from flockform.pipeline import GraffitiPipelineV2
+from flockform.pipeline import GraffitiPipeline
 
 
 def test_distance_weights_keep_every_selected_image_influential():
@@ -51,7 +51,7 @@ def test_location_route_passes_nearest_valid_graphs_and_distance_weights(tmp_pat
     writer = RunArtifactWriter(cfg, tmp_path / "run")
     with patch.dict("os.environ", {"DATABASE_URL": "postgresql://localhost/test"}):
         with patch("flockform.database.ExtractionStore"):
-            pipeline = GraffitiPipelineV2(cfg, writer.run_root, writer)
+            pipeline = GraffitiPipeline(cfg, writer.run_root, writer)
     pipeline.store = Mock()
     pipeline.processing_version = "this-extraction-version"
     pipeline.store.nearest_masks.return_value = [SimpleNamespace(distance_km=i) for i in range(50)]

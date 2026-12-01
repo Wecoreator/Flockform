@@ -9,10 +9,13 @@ import cv2
 import numpy as np
 
 from .average_tag_graph import (
-    _clean_mask, _prune_short_skeleton_spurs, _remove_small_components,
-    _trace_embedded_graph_from_skeleton, collect_tag_masks,
+    _clean_mask,
+    _prune_short_skeleton_spurs,
+    _remove_small_components,
+    _simplify_graph_hard,
+    _trace_embedded_graph_from_skeleton,
+    collect_tag_masks,
 )
-from .average_tag_force_deform import _simplify_graph_hard
 from .skeleton import SkeletonizationStage
 
 logger = logging.getLogger(__name__)

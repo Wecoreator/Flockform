@@ -1,18 +1,18 @@
-"""Small, model-free checks of the reconstructed force-deform graph contract."""
+"""Small, model-free checks of skeleton tracing, graph simplification and distances."""
 
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 import cv2
 import numpy as np
 from PIL import Image
 
-from flockform.average_tag_force_deform import run_average_tag_force_deform_for_run
 from flockform.average_tag_graph import (
     _compute_distance_matrix,
     _prune_short_skeleton_spurs,
+    _simplify_graph_hard,
     _trace_embedded_graph_from_skeleton,
     collect_tag_masks,
 )
@@ -41,7 +41,7 @@ class GraphHelpersTest(unittest.TestCase):
         np.testing.assert_allclose(distances, distances.T)
         np.testing.assert_array_equal(np.diag(distances), [0, 0])
 
-    def test_run_collects_only_extracted_masks_and_renders(self):
+    def test_collect_tag_masks_ignores_other_outputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             run_root = Path(tmp) / "run"
             paths = []
@@ -61,38 +61,23 @@ class GraphHelpersTest(unittest.TestCase):
                               "dominant_color_rgb": [20 + 10 * i, 40 + 10 * i, 60 + 10 * i]}]
                 }), encoding="utf-8")
                 paths.append(path)
-            out_dir = run_root / "average_tag_force_deform"
+            out_dir = run_root / "average_tag_weighted_graph"
             out_dir.mkdir()
             Image.fromarray(mask).save(out_dir / "ignored__05_tag_normalized_mask.png")
             self.assertEqual(collect_tag_masks(run_root), sorted(paths))
 
-            meta = run_average_tag_force_deform_for_run(run_root, out_dir=out_dir,
-                                                        canvas_size=128, deform_log_every_iters=900)
-            self.assertEqual(meta["input_mask_count_used"], 3)
-            self.assertEqual(meta["graph_count"], 3)
-            self.assertIn(meta["medoid_index"], range(3))
-            final = np.asarray(Image.open(meta["outputs"]["final_rendered_average_tag"]))
-            self.assertEqual(final.shape, (128, 128, 3))
-            self.assertEqual(meta["final_style"]["median_stroke_width_px"], 7)
-            self.assertEqual(meta["final_style"]["median_color_rgb"], [30, 50, 70])
-            self.assertEqual(meta["final_style"]["rendered_stroke_width_px"], 7)
-            mask_render = np.asarray(Image.open(meta["outputs"]["final_average_tag_mask"]))
-            self.assertGreater(np.count_nonzero(mask_render), 0)
-            np.testing.assert_array_equal(final[mask_render == 255][0], [30, 50, 70])
-            np.testing.assert_array_equal(final[mask_render == 0][0], [255, 255, 255])
-            snapshots = meta["outputs"]["deformation_snapshots"]
-            self.assertEqual(len(snapshots), 18)  # 900 global iterations, every 50
-            self.assertTrue(snapshots[0].endswith("iteration_000050.png"))
-            self.assertTrue(snapshots[-1].endswith("iteration_000900.png"))
-            self.assertTrue(all(Path(path).is_file() for path in snapshots))
-            matrix = np.load(meta["outputs"]["graph_distance_matrix_npy"])
-            np.testing.assert_allclose(matrix, matrix.T)
-            self.assertTrue(np.isfinite(matrix).all())
-            for key in ("selected_medoid_graph", "deformed_medoid_graph", "post_deformation_graph", "spline_graph"):
-                graph = json.loads(Path(meta["outputs"][key]).read_text(encoding="utf-8"))
-                ids = {node["id"] for node in graph["nodes"]}
-                self.assertGreater(len(graph["edges"]), 0, key)
-                self.assertTrue(all(edge["u"] in ids and edge["v"] in ids for edge in graph["edges"]), key)
+    def test_simplify_graph_hard_merges_chains_and_keeps_topology(self):
+        cross = np.zeros((120, 120), dtype=bool)
+        cross[20:100, 60] = True
+        cross[60, 20:100] = True
+        graph = _trace_embedded_graph_from_skeleton(cross, 0, "cross")
+        simplified = _simplify_graph_hard(graph)
+        self.assertGreaterEqual(len(simplified["edges"]), 4)
+        self.assertTrue(any(node["degree"] >= 3 for node in simplified["nodes"]))
+        self.assertLessEqual(len(simplified["nodes"]), len(graph["nodes"]))
+        for node in simplified["nodes"]:
+            if node["degree"] == 2:
+                self.assertNotIn(node.get("kind", "bend"), ("bend", "endpoint"))
 
 
 if __name__ == "__main__":

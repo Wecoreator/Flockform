@@ -3,12 +3,12 @@
 The caller owns task fencing and commits via ExtractionStore in its transaction.
 Source bytes are returned only in memory, never persisted by this service.
 """
-from dataclasses import replace
+import tempfile
 from copy import copy
+from dataclasses import replace
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
-import tempfile
 
 import numpy as np
 from PIL import Image
@@ -47,8 +47,8 @@ class ReferencePipeline:
     def __init__(self, config_yaml, device="cpu", lookup=lambda digest, version: None,
                   high_resolution_loader=None, max_source_pixels=100_000_000,
                   native_cache_lookup=None):
-        from flockform.config import load_pipeline_config
         from flockform.artifacts import RunArtifactWriter
+        from flockform.config import load_pipeline_config
         from flockform.ingestion import IngestionService
         self.temp = tempfile.TemporaryDirectory(prefix="flockform-")
         path = Path(self.temp.name)/"config.yaml"

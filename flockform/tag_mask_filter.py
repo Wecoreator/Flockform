@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 import numpy as np
 
@@ -10,7 +10,7 @@ except Exception:
     cv2 = None
 
 
-def _bbox_metrics(mask_bool: np.ndarray) -> Tuple[int, int, int, float, float]:
+def _bbox_metrics(mask_bool: np.ndarray) -> tuple[int, int, int, float, float]:
     ys, xs = np.nonzero(mask_bool)
     area_px = int(mask_bool.sum())
     if area_px <= 0 or xs.size <= 0:
@@ -25,7 +25,7 @@ def _bbox_metrics(mask_bool: np.ndarray) -> Tuple[int, int, int, float, float]:
     return bw, bh, bbox_area_px, bbox_fill_ratio, aspect_ratio
 
 
-def _component_and_contour_metrics(mask_bool: np.ndarray) -> Tuple[int, float, int, float]:
+def _component_and_contour_metrics(mask_bool: np.ndarray) -> tuple[int, float, int, float]:
     if cv2 is None:
         return 1, 1.0, 0, 0.0
     mask_u8 = (mask_bool.astype(np.uint8) * 255)
@@ -51,7 +51,7 @@ def _component_and_contour_metrics(mask_bool: np.ndarray) -> Tuple[int, float, i
     return component_count, largest_component_fraction, hole_count, circularity
 
 
-def _solid_object_metrics(mask_bool: np.ndarray, min_solidity: float) -> Dict[str, Any]:
+def _solid_object_metrics(mask_bool: np.ndarray, min_solidity: float) -> dict[str, Any]:
     """Measure near-convex filled components, not just global bounding-box fill.
 
     A wall with a couple of tiny holes, or disconnected solid poles, shouldn't
@@ -86,7 +86,7 @@ def _solid_object_metrics(mask_bool: np.ndarray, min_solidity: float) -> Dict[st
 
 
 def evaluate_tag_mask_quality(mask_u8: np.ndarray, *, reject_solid_objects: bool = False,
-                              solid_min_solidity: float = .80, solid_min_area_fraction: float = .80) -> Dict[str, Any]:
+                              solid_min_solidity: float = .80, solid_min_area_fraction: float = .80) -> dict[str, Any]:
     """
     Reject dense single-component rectangle/blob masks that are likely failed structure captures.
     """
@@ -95,7 +95,7 @@ def evaluate_tag_mask_quality(mask_u8: np.ndarray, *, reject_solid_objects: bool
     bw, bh, bbox_area_px, bbox_fill_ratio, aspect_ratio = _bbox_metrics(mask_bool)
     component_count, largest_component_fraction, hole_count, circularity = _component_and_contour_metrics(mask_bool)
 
-    reasons: List[str] = []
+    reasons: list[str] = []
     if area_px <= 0:
         reasons.append("empty_mask")
 

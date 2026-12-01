@@ -1,4 +1,4 @@
-"""New storage schema. Legacy conversion is explicit, never automatic."""
+"""PostgreSQL/PostGIS schema for originals, photos and extraction results."""
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS original_assets (

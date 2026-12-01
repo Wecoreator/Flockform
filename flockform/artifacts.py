@@ -1,16 +1,16 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from io import BytesIO
-import json
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 import numpy as np
 from PIL import Image
 
 from .config import PipelineConfig, write_json
-from .io_utils import save_u8_png, save_rgb_png, draw_boxes_with_scores, overlay_mask
+from .io_utils import draw_boxes_with_scores, overlay_mask, save_rgb_png, save_u8_png
 from .models import CropSegmentationResult, ImageContext, NormalizationResult, SegmentationResult
 
 ProposalResult = Any
@@ -24,8 +24,8 @@ def probability_to_u8(prob_map: np.ndarray) -> np.ndarray:
     return np.clip(prob_map * 255.0, 0, 255).astype(np.uint8)
 
 
-def serialize_proposals(proposals: ProposalResult) -> Dict[str, Any]:
-    payload: Dict[str, Any] = {
+def serialize_proposals(proposals: ProposalResult) -> dict[str, Any]:
+    payload: dict[str, Any] = {
         "backend": proposals.backend,
         "count": int(len(proposals.boxes_xyxy)),
         "scores": [float(x) for x in proposals.scores.tolist()],
@@ -50,7 +50,7 @@ class RunArtifactWriter:
         if self.cfg.debug:
             ensure_dir(self.results_root)
 
-    def write_run_metadata(self, config_path: Path, raw_yaml: Dict[str, Any]) -> None:
+    def write_run_metadata(self, config_path: Path, raw_yaml: dict[str, Any]) -> None:
         if not self.cfg.debug or not self.cfg.save_config_snapshot:
             return
         (self.run_root / "config_snapshot.yaml").write_text(config_path.read_text(encoding="utf-8"), encoding="utf-8")
@@ -188,13 +188,13 @@ class RunArtifactWriter:
         ctx: ImageContext,
         crop: CropSegmentationResult,
         source_mask_u8: np.ndarray,
-        source_info: Dict[str, Any],
+        source_info: dict[str, Any],
         cleaned_mask_u8: np.ndarray,
-        cleanup_debug: Dict[str, Any],
+        cleanup_debug: dict[str, Any],
         norm: NormalizationResult,
         skeleton_mask_u8: np.ndarray,
-        skeleton_meta: Dict[str, Any],
-        metrics: Dict[str, Any],
+        skeleton_meta: dict[str, Any],
+        metrics: dict[str, Any],
     ) -> None:
         if not self.cfg.debug:
             return
@@ -234,7 +234,7 @@ class RunArtifactWriter:
             },
         )
 
-    def write_tag_summary(self, image_root: Path, ctx: ImageContext, tags: list[Dict[str, Any]]) -> None:
+    def write_tag_summary(self, image_root: Path, ctx: ImageContext, tags: list[dict[str, Any]]) -> None:
         if not self.cfg.debug:
             return
         write_json(
@@ -274,7 +274,7 @@ class RunArtifactWriter:
         image_root: Path,
         ctx: ImageContext,
         skeleton_mask: np.ndarray,
-        skeleton_meta: Dict[str, Any],
+        skeleton_meta: dict[str, Any],
     ) -> None:
         if not self.cfg.debug:
             return

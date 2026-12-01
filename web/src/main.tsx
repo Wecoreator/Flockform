@@ -337,6 +337,7 @@ function App() {
         <details><summary>How this works</summary><p>Nearby, usable graffiti shapes contribute to a distance-weighted graph synthesis. This is a creative composite, not a literal pixel average or a census of local graffiti. Original photographs are never served by this site.</p><p>Everything runs in your browser: the site is static, so your device downloads the small outlines of the nearby tags (typically under 1 MB), combines them, and draws the result. Your pin never leaves your device. Only the public map provider receives map requests.</p></details>
         <footer className="site-footer">
           <p>Created by Paul Ammann.</p>
+          <p>Graffiti used by this non-commercial hobby project is not manually reviewed and may contain offensive or illegal content. Its inclusion is for representation only and does not imply affiliation with or endorsement of its creators or content.</p>
           <p>Mask data: <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, contains imagery © Mapillary contributors and own photos · Code: MIT · <a href={GITHUB_URL}>Source on GitHub</a></p>
         </footer>
       </aside>

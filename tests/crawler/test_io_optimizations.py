@@ -7,8 +7,9 @@ import psycopg
 import pytest
 from psycopg.pq import TransactionStatus
 
-from flockform.crawler import io_optimizations as io
-from flockform.crawler import mapillary, stages
+from flockform.crawler.discovery import mapillary
+from flockform.crawler.worker import io_optimizations as io
+from flockform.crawler.worker import stages
 from flockform.storage.database import ExtractionStore
 
 
@@ -129,7 +130,7 @@ def test_modes_restore_all_wrappers():
 
 
 def test_mode_is_reported_with_timings_without_changing_task_result():
-    from flockform.crawler.timings import enabled as measure
+    from flockform.crawler.worker.timings import enabled as measure
     snapshots = []
     jobs = iter(range(2))
     def job():

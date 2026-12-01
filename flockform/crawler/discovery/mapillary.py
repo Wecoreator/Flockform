@@ -48,7 +48,7 @@ class Client:
         # never hold a DB transaction while sleeping or downloading.
         # Default: ONE autocommitted upsert (was BEGIN/INSERT/UPDATE/COMMIT = 4 round
         # trips, ~0.5 s per Graph call at 160 ms RTT). Same row, clock and arithmetic.
-        from .io_optimizations import idle_autocommit, reserve_slot
+        from ..worker.io_optimizations import idle_autocommit, reserve_slot
         if idle_autocommit(self.conn):
             time.sleep(reserve_slot(self.conn, self.rate_key, self.interval))
             return

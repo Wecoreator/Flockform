@@ -47,7 +47,7 @@ class DatabaseSource:
 
     def _connection(self):
         if self.conn is None or self.conn.closed or self.conn.broken:
-            from .readonly_db import connect_readonly
+            from ..readonly_db import connect_readonly
             self.conn = connect_readonly(self.dsn, application_name='graffiti-run-monitor')
         return self.conn
 

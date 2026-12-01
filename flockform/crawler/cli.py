@@ -24,7 +24,7 @@ def area_id(value):
 
 
 def run_mapping(args):
-    from .mapping_console import MappingConsole
+    from .discovery.mapping_console import MappingConsole
     with MappingConsole() as progress:
         try:
             _run_mapping(args, progress)
@@ -34,8 +34,8 @@ def run_mapping(args):
 
 
 def _run_mapping(args, progress):
-    from .mapping import finalize, map_cell, register
-    from .worker import Heartbeats
+    from .discovery.mapping import finalize, map_cell, register
+    from .worker.runner import Heartbeats
     progress.notify("Loading area configuration and extraction pipeline")
     config = load(args.config) if args.config else None
     aid = register(config, notify=progress.notify, refresh=getattr(args, 'refresh', False)) if config else area_id(args.area)
@@ -80,7 +80,7 @@ def main():
     import sys
     if sys.argv[1:2] == ["monitor"]:
         # Read-only TUI: skip schema initialization (which may need admin credentials).
-        from .monitor import main as monitor_main
+        from .monitoring.monitor import main as monitor_main
         raise SystemExit(monitor_main(sys.argv[2:]))
     parser = argparse.ArgumentParser(description="PostgreSQL-backed Mapillary to full Flockform ingestion")
     commands = parser.add_subparsers(dest="command",required=True)
@@ -146,7 +146,7 @@ def main():
         import logging
         logging.basicConfig(level=logging.INFO,format="%(asctime)s %(levelname)s %(message)s")
         print(f"Starting worker | device: {args.device or 'saved area policy'} | photo limit: {args.limit or 'all remaining'} | loading full ingestion models on demand",flush=True)
-        from .worker import run
+        from .worker.runner import run
         options = {}
         if args.scheduling_profile:
             options['scheduling_profile'] = args.scheduling_profile
@@ -154,20 +154,20 @@ def main():
         aid = area_id(args.area)
         with ExitStack() as stack:
             if args.optimize_io or args.optimize_rate_limit or args.pipeline_writes:
-                from .io_optimizations import enabled as optimize_io
+                from .worker.io_optimizations import enabled as optimize_io
                 stack.enter_context(optimize_io(
                     rate_limit=args.optimize_io or args.optimize_rate_limit,
                     pipeline_writes=args.optimize_io or args.pipeline_writes))
             # Install timing wrappers last so function totals include pipeline flushes.
             if args.timings:
-                from .timings import enabled
+                from .worker.timings import enabled
                 stack.enter_context(enabled(args.timings_every))
             run(aid,region=args.region,limit=args.limit,device_override=args.device, **options)
     elif args.command=="run":
-        from .supervisor import run_supervisor
+        from .worker.supervisor import run_supervisor
         run_supervisor(area_id(args.area))
     elif args.command=="status":
-        from .progress import display, snapshot
+        from .monitoring.progress import display, snapshot
         aid = area_id(args.area) if args.area else None
         if args.json:
             print(json.dumps(snapshot(aid),default=str,indent=2))
@@ -177,7 +177,7 @@ def main():
         if not os.getenv("MANAGEMENT_TOKEN"):
             parser.error("MANAGEMENT_TOKEN is required; never expose the database/dashboard without authentication")
         import uvicorn
-        uvicorn.run("flockform.crawler.api:public",host=args.host,port=args.port)
+        uvicorn.run("flockform.crawler.monitoring.api:public",host=args.host,port=args.port)
     elif args.command=="retry":
         with db.connect() as conn:
             result = conn.execute("UPDATE crawler.tasks SET status='retry',attempts=0,available_at=now(),error=NULL WHERE area_id=%s AND status='dead'",(area_id(args.area),))

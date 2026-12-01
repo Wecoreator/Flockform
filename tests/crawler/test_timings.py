@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from flockform.crawler import stages
-from flockform.crawler.timings import TimedConnection, Timings, _stage, enabled, sql_kind
+from flockform.crawler.worker import stages
+from flockform.crawler.worker.timings import TimedConnection, Timings, _stage, enabled, sql_kind
 
 
 def test_average_p95_bounded_samples_and_window_reset():
@@ -136,7 +136,8 @@ def test_timing_guide_cells_are_complete_python():
 
 
 def test_opt_in_wrappers_are_restored_on_exit():
-    from flockform.crawler import db, worker
+    from flockform.crawler import db
+    from flockform.crawler.worker import runner as worker
     original = (db.connect, stages.pump, worker.WorkerClients.download)
     with enabled():
         assert db.connect is not original[0]

@@ -11,7 +11,7 @@ from scipy.spatial import cKDTree
 from shapely.geometry import LineString, Point, box, mapping, shape
 from shapely.ops import transform
 
-from . import db
+from .. import db
 from .coverage_tiles import tile_cells
 from .mapillary import BboxQueryTooLarge, Client, sanitize
 from .view_selection import allocate_budget, select_views, verified_walking
@@ -39,7 +39,7 @@ def cells(config):
 def register(config, notify=lambda message: None, *, refresh=False):
     from flockform import config_path
     avg_yaml = config_path().read_text(encoding="utf-8")
-    from .provenance import code_provenance
+    from ..provenance import code_provenance
     provenance = code_provenance()  # informational only; not part of the area identity
     identity = {"config": config.model_dump(mode="json"), "avg_yaml": avg_yaml}
     if refresh:

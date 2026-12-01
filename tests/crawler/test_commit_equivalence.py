@@ -20,8 +20,9 @@ from PIL import Image
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from flockform.crawler import db, worker
+from flockform.crawler import db
 from flockform.crawler.schema import SQL
+from flockform.crawler.worker import runner as worker
 from flockform.storage.database import StoredMask, _png
 from flockform.storage.schema import SCHEMA_SQL
 

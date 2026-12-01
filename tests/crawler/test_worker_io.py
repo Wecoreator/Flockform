@@ -7,7 +7,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from flockform.crawler import db, dedup, worker
+from flockform.crawler import db
+from flockform.crawler.worker import dedup
+from flockform.crawler.worker import runner as worker
 
 
 def clients(monkeypatch):

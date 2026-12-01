@@ -5,10 +5,10 @@ from types import SimpleNamespace
 import pytest
 from test_view_selection import encode_tile, tile_config
 
-from flockform.crawler import additive, mapping
 from flockform.crawler.config import Config
-from flockform.crawler.coverage_selection import sequence_routes
-from flockform.crawler.coverage_tiles import select_tile_ids
+from flockform.crawler.discovery import additive, mapping
+from flockform.crawler.discovery.coverage_selection import sequence_routes
+from flockform.crawler.discovery.coverage_tiles import select_tile_ids
 
 
 def cfg(**kwargs):

@@ -179,7 +179,9 @@ def enabled(every=100):
     """Instrument the existing worker without changing extraction settings."""
     from flockform.storage.database import ExtractionStore
 
-    from . import db, dedup, stages, worker
+    from .. import db
+    from . import dedup, stages
+    from . import runner as worker
     timings = Timings(every)
     original_connect, original_pump = db.connect, stages.pump
     original_download = worker.WorkerClients.download

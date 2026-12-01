@@ -3,7 +3,7 @@ from pathlib import Path
 from shapely.geometry import Point
 
 from flockform.crawler.config import load
-from flockform.crawler.supervisor import should_scale
+from flockform.crawler.worker.supervisor import should_scale
 
 
 def test_ring_profile_is_bounded_valid_inner_city_polygon():

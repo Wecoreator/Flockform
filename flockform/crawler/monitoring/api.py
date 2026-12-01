@@ -4,7 +4,7 @@ import os
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import HTMLResponse, Response
 
-from . import db
+from .. import db
 from .progress import snapshot
 
 

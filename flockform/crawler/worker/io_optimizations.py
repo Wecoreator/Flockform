@@ -40,7 +40,8 @@ def enabled(*, rate_limit=True, pipeline_writes=True):
     """Optional per-process wrappers; no SQL/quality/lease checks are removed."""
     from flockform.storage.database import ExtractionStore
 
-    from . import mapillary, stages
+    from ..discovery import mapillary
+    from . import stages
 
     if pipeline_writes and not capabilities.has_pipeline():
         raise RuntimeError('This libpq does not support pipeline mode. '

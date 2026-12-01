@@ -6,7 +6,7 @@ from pipeline_helpers import process
 from test_native_resolution import picture, setup_fake_stages
 
 from flockform import config_path
-from flockform.crawler.stages import pump
+from flockform.crawler.worker.stages import pump
 from flockform.ingestion import IngestionService, ReferencePipeline
 
 

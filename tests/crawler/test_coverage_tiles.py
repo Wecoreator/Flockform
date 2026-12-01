@@ -4,9 +4,9 @@ from copy import deepcopy
 import mapbox_vector_tile
 import pytest
 
-from flockform.crawler import mapping
 from flockform.crawler.config import Config
-from flockform.crawler.coverage_tiles import decode_image_ids, tile_cells
+from flockform.crawler.discovery import mapping
+from flockform.crawler.discovery.coverage_tiles import decode_image_ids, tile_cells
 
 
 def config():
@@ -64,7 +64,7 @@ def test_tile_mapping_resumes_metadata_cursor_without_redownloading_tile(monkeyp
 
 
 def test_incomplete_metadata_batch_is_not_silently_accepted():
-    from flockform.crawler.mapillary import Client
+    from flockform.crawler.discovery.mapillary import Client
     client=Client.__new__(Client)
     client.graph=lambda *args:{'123':{'id':'123'},'124':{'error':{'code':100}}}
     with pytest.raises(RuntimeError,match='explicit gap'):

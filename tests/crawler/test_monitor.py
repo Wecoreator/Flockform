@@ -9,7 +9,7 @@ import pytest
 from psycopg.types.json import Jsonb
 from test_production_postgres import pg  # noqa: F401,F811  (disposable PostGIS fixture)
 
-from flockform.crawler import monitor_data as md
+from flockform.crawler.monitoring import monitor_data as md
 
 NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
 
@@ -121,7 +121,7 @@ def test_run_state_and_picker_rows():
     assert md.run_state(dict(ready, remaining=3)) == 'processing'
     assert md.run_state(dict(ready, dead=1, remaining=3)) == 'processing-errors'
     assert md.run_state(dict(ready, status='mapping')) == 'discovery-incomplete'
-    from flockform.crawler.monitor import run_rows
+    from flockform.crawler.monitoring.monitor import run_rows
     rows = run_rows([ready, dict(ready, id='b' * 64, photos=0, finished=0, last_activity=None)], 'a' * 64)
     assert str(rows[0][0]) == '▶' and str(rows[1][0]) == ''
     assert rows[0][4] == '10/10' and rows[1][4] == '-'
@@ -174,7 +174,8 @@ def test_live_tier_skips_detail_queries():
 
 
 def test_cli_monitor_does_not_initialize_schema(monkeypatch):
-    from flockform.crawler import cli, db, monitor
+    from flockform.crawler import cli, db
+    from flockform.crawler.monitoring import monitor
     monkeypatch.setattr('sys.argv', ['graffiti', 'monitor', '--interval', '9'])
     monkeypatch.setattr(db, 'initialize', lambda: pytest.fail('monitor must not run DDL/initialization'))
     seen = {}
@@ -185,7 +186,7 @@ def test_cli_monitor_does_not_initialize_schema(monkeypatch):
 
 
 def test_monitor_rejects_short_interval():
-    from flockform.crawler import monitor
+    from flockform.crawler.monitoring import monitor
     with pytest.raises(SystemExit) as error:
         monitor.main(['--interval', '1'])
     assert error.value.code == 2
@@ -229,7 +230,7 @@ def test_tui_renders_every_tab_and_keys_work():
     pytest.importorskip('textual')
     from textual.widgets import DataTable, TabbedContent
 
-    from flockform.crawler.monitor import MonitorApp
+    from flockform.crawler.monitoring.monitor import MonitorApp
 
     async def scenario():
         source = FakeSource()
@@ -272,7 +273,7 @@ def test_tui_starts_with_run_picker_and_enter_opens_the_highlighted_run():
     pytest.importorskip('textual')
     from textual.widgets import DataTable
 
-    from flockform.crawler.monitor import MonitorApp, RunPicker
+    from flockform.crawler.monitoring.monitor import MonitorApp, RunPicker
 
     async def scenario():
         source = FakeSource()
@@ -293,7 +294,7 @@ def test_tui_starts_with_run_picker_and_enter_opens_the_highlighted_run():
 
 def test_tui_escape_at_startup_opens_most_recent_and_s_switches_runs():
     pytest.importorskip('textual')
-    from flockform.crawler.monitor import MonitorApp, RunPicker
+    from flockform.crawler.monitoring.monitor import MonitorApp, RunPicker
 
     async def scenario():
         source = FakeSource()
@@ -324,7 +325,7 @@ def test_tui_escape_at_startup_opens_most_recent_and_s_switches_runs():
 
 def test_main_shows_picker_unless_area_or_latest(monkeypatch):
     pytest.importorskip('textual')
-    from flockform.crawler import monitor
+    from flockform.crawler.monitoring import monitor
     seen = []
 
     class Fake:
@@ -343,7 +344,7 @@ def test_main_shows_picker_unless_area_or_latest(monkeypatch):
 
 def test_tui_failure_shows_exception_type_only():
     pytest.importorskip('textual')
-    from flockform.crawler.monitor import MonitorApp
+    from flockform.crawler.monitoring.monitor import MonitorApp
 
     async def scenario():
         app = MonitorApp(FakeSource(fail=True), interval=60, pick=False)

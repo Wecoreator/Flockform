@@ -6,10 +6,10 @@ from pathlib import Path
 import mapbox_vector_tile
 import pytest
 
-from flockform.crawler import mapping
 from flockform.crawler.config import Config, load
-from flockform.crawler.coverage_tiles import select_tile_ids, tile_cells
-from flockform.crawler.view_selection import allocate_budget, select_views, verified_walking
+from flockform.crawler.discovery import mapping
+from flockform.crawler.discovery.coverage_tiles import select_tile_ids, tile_cells
+from flockform.crawler.discovery.view_selection import allocate_budget, select_views, verified_walking
 
 
 def config():

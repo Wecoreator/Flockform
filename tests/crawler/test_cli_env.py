@@ -20,7 +20,8 @@ def test_cli_loads_local_dotenv_without_overriding_environment(tmp_path, monkeyp
 
 
 def test_worker_device_override_is_passed_without_changing_saved_policy(monkeypatch):
-    from flockform.crawler import cli, worker
+    from flockform.crawler import cli
+    from flockform.crawler.worker import runner as worker
     calls=[]
     monkeypatch.setattr(cli.db,'initialize',lambda:None)
     monkeypatch.setattr(cli,'area_id',lambda value:'saved-area')
@@ -33,7 +34,9 @@ def test_worker_device_override_is_passed_without_changing_saved_policy(monkeypa
 def test_worker_timing_option_is_scoped_and_keeps_saved_policy(monkeypatch):
     from contextlib import contextmanager
 
-    from flockform.crawler import cli, timings, worker
+    from flockform.crawler import cli
+    from flockform.crawler.worker import runner as worker
+    from flockform.crawler.worker import timings
     calls = []
     @contextmanager
     def enabled(every):
@@ -59,7 +62,9 @@ def test_worker_timing_option_is_scoped_and_keeps_saved_policy(monkeypatch):
 def test_io_options_are_opt_in_and_timings_wrap_them_last(monkeypatch, flags, expected):
     from contextlib import contextmanager
 
-    from flockform.crawler import cli, io_optimizations, timings, worker
+    from flockform.crawler import cli
+    from flockform.crawler.worker import io_optimizations, timings
+    from flockform.crawler.worker import runner as worker
     calls = []
     @contextmanager
     def optimize(**kwargs):

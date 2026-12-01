@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from flockform.crawler.adaptive import Controller, Resources
 from flockform.crawler.config import Adaptive
+from flockform.crawler.worker.adaptive import Controller, Resources
 
 
 def control(**overrides):
@@ -103,7 +103,7 @@ def test_resource_sampler_respects_container_memory_and_cpu_quota(tmp_path, monk
     sampler.process = SimpleNamespace(cpu_affinity=lambda: list(range(64)),
         cpu_times=lambda: SimpleNamespace(user=0, system=0), memory_info=lambda: SimpleNamespace(rss=100))
     clock = iter([1., 2.])
-    monkeypatch.setattr('flockform.crawler.adaptive.time.monotonic', lambda: next(clock))
+    monkeypatch.setattr('flockform.crawler.worker.adaptive.time.monotonic', lambda: next(clock))
     first = sampler()
     assert first['memory_total'] == 1000 and first['memory_available'] == 200
     assert first['memory_fraction'] == pytest.approx(.8)
@@ -117,7 +117,7 @@ def test_invalid_adaptive_bounds_are_rejected():
 
 
 def test_controller_integrates_with_pump_and_drains_after_memory_backoff():
-    from flockform.crawler.stages import pump
+    from flockform.crawler.worker.stages import pump
     config = Adaptive(min_inflight=1, max_inflight=4, sample_seconds=1,
                       cooldown_seconds=1, min_available_memory_bytes=0)
     state = SimpleNamespace(now=0., bad_until=None)

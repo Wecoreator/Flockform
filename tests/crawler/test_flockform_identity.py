@@ -11,7 +11,7 @@ import pytest
 
 from flockform import config_path
 from flockform.config import load_pipeline_config
-from flockform.crawler import additive
+from flockform.crawler.discovery import additive
 from flockform.ingestion import ReferencePipeline
 from flockform.storage.database import extraction_config, processing_version
 

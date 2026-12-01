@@ -14,9 +14,9 @@ from queue import Empty, LifoQueue
 
 from psycopg.types.json import Jsonb
 
-from . import db
-from .config import Config
-from .mapillary import Client, RateLimited
+from .. import db
+from ..config import Config
+from ..discovery.mapillary import Client, RateLimited
 from .quality import check as quality_check
 
 
@@ -596,7 +596,7 @@ def leased_steps(steps, task, heart):
 
 def load_area(area_id):
     """Fetch a mapped area for a worker. Code provenance is logged, never compared."""
-    from .provenance import code_provenance
+    from ..provenance import code_provenance
     db.check()
     with db.connect() as conn:
         area = conn.execute('SELECT * FROM crawler.areas WHERE id=%s', (area_id,)).fetchone()
@@ -617,7 +617,7 @@ def run(area_id,region=None,device_override=None,limit=0,
     area = load_area(area_id)
     config = Config.model_validate(area['config'])
     if scheduling_profile:
-        from .config import load
+        from ..config import load
         profile = load(scheduling_profile).workers
         if profile.precision != config.workers.precision:
             # Precision changes numerics: it belongs to the mapped area, not to scheduling.
@@ -642,7 +642,7 @@ def run(area_id,region=None,device_override=None,limit=0,
     if config.mapping.additive:
         from flockform.storage.database import extraction_config
 
-        from .additive import normalized
+        from ..discovery.additive import normalized
         reuse_identity = normalized(extraction_config(owner.service.cfg))
     worker_id = uuid.uuid4()
     heart = Heartbeats(worker_id, area_id, device, config.workers.lease_seconds)
@@ -678,7 +678,7 @@ def run(area_id,region=None,device_override=None,limit=0,
                             WHERE id=%s AND lease_token=%s''', (task['id'], task['lease_token']))
                         acknowledged = True
                         return False
-                    from . import additive
+                    from ..discovery import additive
                     prior = additive.history(conn, [source['image_id']]).get(source['image_id'])
                     state = additive.decision(prior, reuse_identity, config.processing)
                     if state != 'new':

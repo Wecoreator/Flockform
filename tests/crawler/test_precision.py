@@ -3,8 +3,8 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from flockform.crawler import precision
 from flockform.crawler.config import Workers
+from flockform.crawler.worker import precision
 
 
 class Tiny(torch.nn.Module):

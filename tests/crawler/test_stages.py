@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from flockform.crawler import db
-from flockform.crawler.stages import pump
-from flockform.crawler.worker import leased_steps, resolve_device
+from flockform.crawler.worker.runner import leased_steps, resolve_device
+from flockform.crawler.worker.stages import pump
 
 
 def test_gpu_overlaps_source_download_and_postprocessing_with_bounded_admission():

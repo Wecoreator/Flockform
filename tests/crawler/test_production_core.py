@@ -7,10 +7,10 @@ from PIL import Image, ImageFilter
 from pydantic import ValidationError
 
 from flockform.crawler.config import Config
-from flockform.crawler.mapillary import BboxQueryTooLarge, bbox_query_too_large, rate_limited
-from flockform.crawler.mapping import cells, discovery_children, next_cursor, select_route_samples
-from flockform.crawler.quality import check
-from flockform.crawler.supervisor import should_scale
+from flockform.crawler.discovery.mapillary import BboxQueryTooLarge, bbox_query_too_large, rate_limited
+from flockform.crawler.discovery.mapping import cells, discovery_children, next_cursor, select_route_samples
+from flockform.crawler.worker.quality import check
+from flockform.crawler.worker.supervisor import should_scale
 
 
 def cfg():
@@ -66,7 +66,7 @@ def test_mapping_resumes_spatial_stack_without_old_bbox_cursor(monkeypatch, over
     import copy
     from contextlib import nullcontext
 
-    from flockform.crawler import mapping
+    from flockform.crawler.discovery import mapping
     config=cfg()
     config.mapping.max_pages_per_cell=1
     bbox=list(config.area.bbox)

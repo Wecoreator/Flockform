@@ -6,8 +6,8 @@ import pytest
 import torch
 
 import flockform.ingestion.reference
-from flockform.crawler import worker
 from flockform.crawler.config import Config
+from flockform.crawler.worker import runner as worker
 
 
 @pytest.mark.parametrize('case', ['ordinary', 'oom', 'reuse', 'incompatible'])
@@ -121,7 +121,7 @@ def test_real_worker_orchestration_fences_commits_retries_and_cleans_up(monkeypa
     monkeypatch.setattr(torch, 'set_num_interop_threads', lambda *args: None)
     monkeypatch.setattr(flockform.ingestion.reference, 'ReferencePipeline', Owner)
     if reuse:
-        from flockform.crawler import additive
+        from flockform.crawler.discovery import additive
         from flockform.storage import database as flockform_database
         monkeypatch.setattr(flockform_database,'extraction_config',lambda cfg:{'algorithm':'test'})
         prior = dict(task_id=99,photo_id=42,processing_version='v',current_version='v',
@@ -129,8 +129,8 @@ def test_real_worker_orchestration_fences_commits_retries_and_cleans_up(monkeypa
             processing=config.processing.model_dump(mode='json'))
         monkeypatch.setattr(additive,'history',lambda conn, ids:{image_id:prior for image_id in ids})
 
-    from flockform.crawler.io_optimizations import enabled as optimize
-    from flockform.crawler.timings import enabled
+    from flockform.crawler.worker.io_optimizations import enabled as optimize
+    from flockform.crawler.worker.timings import enabled
     with ExitStack() as stack:
         if optimize_io:
             stack.enter_context(optimize())

@@ -16,7 +16,7 @@ from psycopg.types.json import Jsonb
 
 from flockform.crawler import db
 from flockform.crawler.schema import SQL
-from flockform.crawler.worker import commit
+from flockform.crawler.worker.runner import commit
 from flockform.storage.database import StoredMask, _png
 from flockform.storage.schema import SCHEMA_SQL
 
@@ -103,7 +103,7 @@ def payload():
 
 @pytest.mark.parametrize('optimized', [False, True])
 def test_real_atomic_commit_is_avg_compatible_and_never_saves_source_bytes(pg, optimized):
-    from flockform.crawler.io_optimizations import enabled
+    from flockform.crawler.worker.io_optimizations import enabled
     conn=pg();job=task(conn);data,result,source=payload()
     conn.execute("INSERT INTO crawler.sources(area_id,image_id,sequence_id,captured_at,location,metadata) VALUES ('area','123','seq',now(),ST_SetSRID(ST_MakePoint(2.3,48.8),4326)::geography,%s)",(Jsonb(source["metadata"]),))
     with enabled() if optimized else nullcontext():
@@ -123,7 +123,7 @@ def test_real_atomic_commit_is_avg_compatible_and_never_saves_source_bytes(pg, o
 
 
 def test_real_atomic_rate_reservations_coordinate_concurrency_and_cooldown(pg):
-    from flockform.crawler.io_optimizations import RESERVE_SLOT
+    from flockform.crawler.worker.io_optimizations import RESERVE_SLOT
     conn=pg();key='concurrent-rate-test';spacing=.05
     cooldown=conn.execute('''INSERT INTO crawler.rate_limits(key,next_request)
         VALUES (%s,now()+interval '1 hour') RETURNING next_request''',(key,)).fetchone()['next_request']
@@ -143,7 +143,7 @@ def test_real_atomic_rate_reservations_coordinate_concurrency_and_cooldown(pg):
 
 @pytest.mark.parametrize('method', ['ensure_photo', 'save'])
 def test_real_deferred_pipeline_failure_rolls_back_photo_and_completion(pg, monkeypatch, method):
-    from flockform.crawler.io_optimizations import enabled
+    from flockform.crawler.worker.io_optimizations import enabled
     from flockform.storage.database import ExtractionStore
     conn=pg();job=task(conn);data,result,source=payload()
     original=getattr(ExtractionStore,method)
@@ -152,7 +152,7 @@ def test_real_deferred_pipeline_failure_rolls_back_photo_and_completion(pg, monk
         self.conn.execute('SELECT 1/0')  # Deferred error before the pipeline returns.
         return value
     monkeypatch.setattr(ExtractionStore,method,broken)
-    from flockform.crawler.worker import _commit_classic  # injection points exist only there
+    from flockform.crawler.worker.runner import _commit_classic  # injection points exist only there
     with enabled():
         with pytest.raises(psycopg.errors.DivisionByZero):
             _commit_classic(conn,job,source,data,{'accepted':True},result,2048)
@@ -162,8 +162,8 @@ def test_real_deferred_pipeline_failure_rolls_back_photo_and_completion(pg, monk
 
 
 def test_real_additive_history_and_identical_source_preservation(pg):
-    from flockform.crawler import additive
     from flockform.crawler.config import Config
+    from flockform.crawler.discovery import additive
     config=Config.model_validate({'area':{'name':'test','bbox':[2,48,3,49]}})
     conn=pg()
     conn.execute("UPDATE crawler.areas SET config=%s WHERE id='area'",(Jsonb(config.model_dump(mode='json')),))
@@ -190,10 +190,10 @@ def test_real_additive_history_and_identical_source_preservation(pg):
 
 def test_real_result_failure_rolls_back_extraction_crops_and_task_ack(pg,monkeypatch):
     conn=pg();job=task(conn);data,result,source=payload()
-    from flockform.crawler import dedup
+    from flockform.crawler.worker import dedup
     def failure(*args,**kwargs):raise RuntimeError("injected commit failure")
     monkeypatch.setattr(dedup,"register",failure)
-    from flockform.crawler.worker import _commit_classic  # dedup.register is classic-only
+    from flockform.crawler.worker.runner import _commit_classic  # dedup.register is classic-only
     with pytest.raises(RuntimeError,match="injected"):
         _commit_classic(conn,job,source,data,{"accepted":True},result,2048)
     assert conn.execute("SELECT count(*) AS n FROM original_assets").fetchone()["n"]==0
@@ -299,8 +299,8 @@ def test_real_bootstrap_then_runtime_only_startup(pg,monkeypatch):
 
 
 def test_real_mapping_page_checkpoint_and_route_finalization(pg,monkeypatch):
-    from flockform.crawler import mapping
     from flockform.crawler.config import Config
+    from flockform.crawler.discovery import mapping
     conn=pg()
     config=Config.model_validate({'area':{'name':'test','bbox':[2.30,48.80,2.305,48.805]},
         'mapping':{'max_pages_per_cell':1}})
@@ -351,8 +351,8 @@ def test_real_mapping_page_checkpoint_and_route_finalization(pg,monkeypatch):
 
 
 def test_real_selected_walking_finalization_enforces_gpu_budget(pg):
-    from flockform.crawler import mapping
     from flockform.crawler.config import Config
+    from flockform.crawler.discovery import mapping
     conn=pg()
     config=Config.model_validate({'area':{'name':'test','bbox':[2.30,48.80,2.305,48.805]},
         'mapping':{'max_gpu_images':1,'max_metadata_images':3,'sample_spacing_m':50}})

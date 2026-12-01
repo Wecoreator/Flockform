@@ -1,4 +1,4 @@
-from . import db
+from .. import db
 
 
 def snapshot(area_id=None):

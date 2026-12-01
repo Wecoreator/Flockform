@@ -3,9 +3,9 @@ from io import StringIO
 
 from rich.console import Console
 
-from flockform.crawler import mapping
 from flockform.crawler.config import Config
-from flockform.crawler.mapping_console import MappingConsole
+from flockform.crawler.discovery import mapping
+from flockform.crawler.discovery.mapping_console import MappingConsole
 
 
 def test_registration_batches_all_cells_and_announces_work(monkeypatch):

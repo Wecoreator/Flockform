@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from flockform.crawler.api import public
+from flockform.crawler.monitoring.api import public
 
 
 def test_dashboard_does_not_leak_credentials_or_allow_unauthenticated_data(monkeypatch):
@@ -13,6 +13,6 @@ def test_dashboard_does_not_leak_credentials_or_allow_unauthenticated_data(monke
 
 
 def test_reference_metadata_drops_expiring_urls_and_access_tokens():
-    from flockform.crawler.mapillary import sanitize
+    from flockform.crawler.discovery.mapillary import sanitize
     value=sanitize({"id":"123","thumb_2048_url":"signed-secret","access_token":"secret","paging":{"next":"secret"}})
     assert value=={"id":"123"}

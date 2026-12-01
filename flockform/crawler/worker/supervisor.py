@@ -2,9 +2,9 @@
 import multiprocessing as mp
 import time
 
-from . import db
-from .config import Config
-from .worker import run
+from .. import db
+from ..config import Config
+from .runner import run
 
 
 def should_scale(metrics,processes,max_processes,memory_fraction):

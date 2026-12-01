@@ -5,7 +5,7 @@ Average graffiti tags for any point on a map, computed from geotagged photos.
 [![CI](https://github.com/Wecoreator/Flockform/actions/workflows/ci.yml/badge.svg)](https://github.com/Wecoreator/Flockform/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-<!-- Screenshot: add docs/screenshot.png after the first deploy, then restore: ![Flockform: a map with a pin and the generated average tag](docs/screenshot.png) -->
+![Flockform: a map of Berlin with a pin and the generated average tag](docs/screenshot.jpg)
 
 **Live site: <https://wecoreator.github.io/Flockform/>**
 

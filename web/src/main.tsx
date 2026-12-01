@@ -331,7 +331,7 @@ function App() {
         {result && <>
           <div className="stats"><div><strong>{result.summary.tag_count}</strong><span>tags</span></div><div><strong>{result.summary.photo_count}</strong><span>photos</span></div><div><strong>{result.summary.max_distance_km.toFixed(2)}</strong><span>km reach</span></div></div>
           <div className="result-actions"><button type="button" className="secondary" onClick={() => gallery.current?.showModal()}>Maximize image</button><a className="secondary" href={result.url} download="flockform.png">Download PNG</a><button className="secondary" onClick={() => void share()}>Copy share link</button></div>
-          <dialog ref={gallery} className="image-dialog" aria-label="Generated graffiti">
+          <dialog ref={gallery} className="image-dialog" aria-label="Generated graffiti" onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
             <button type="button" className="secondary" autoFocus onClick={() => gallery.current?.close()}>Close</button>
             <img src={result.url} alt="Location-weighted synthesized graffiti" />
           </dialog>

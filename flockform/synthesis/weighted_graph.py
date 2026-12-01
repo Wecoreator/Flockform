@@ -375,7 +375,10 @@ def synthesize_weighted_graph(
         save_png(final_img, out_dir / "07_fused.png")
         (out_dir / "final_graph.json").write_text(json.dumps(final, indent=2))
     rgb = colorize(final_img)
-    save_png(rgb, out_dir / "final_average_tag.png")
+    rgba = np.empty((*final_img.shape, 4), dtype=np.uint8)
+    rgba[:, :, :3] = color_rgb
+    rgba[:, :, 3] = final_img
+    save_png(rgba, out_dir / "final_average_tag.png")
     report("done", 1.0)
     if debug:
         stages = [

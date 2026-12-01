@@ -28,3 +28,7 @@ def test_normal_synthesis_writes_only_final_render_and_debug_is_identical(tmp_pa
     assert "journey" in debug_report["outputs"]
     assert np.array_equal(np.asarray(Image.open(minimal / "final_average_tag.png")),
                           np.asarray(Image.open(debug / "final_average_tag.png")))
+    image = np.asarray(Image.open(minimal / "final_average_tag.png"))
+    assert image.shape == (512, 512, 4)
+    assert image[:, :, 3].min() == 0
+    assert image[:, :, 3].max() == 255

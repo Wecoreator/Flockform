@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+/experiments/
+.venv
+.idea/
+data/database_backups/
+data/images/
+/17k_graffiti_fasterrcnn_resnet50_fpn.pth
+web/node_modules/
+web/dist/
+.env
+.env.docker
+/yolo-test/
+/runs/
+/weights/
+
+web/public/pyodide/

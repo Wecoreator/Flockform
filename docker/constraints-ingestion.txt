@@ -1,0 +1,8 @@
+# Matched inference versions; model revisions remain pinned in src/config.yaml.
+torch==2.14.1
+torchvision==0.29.1
+transformers==5.15.1
+huggingface-hub==1.13.0
+timm==1.0.30
+kornia==0.8.3
+einops==0.8.2

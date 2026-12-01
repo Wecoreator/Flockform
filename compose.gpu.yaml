@@ -1,0 +1,16 @@
+# Optional NVIDIA/WSL2 override. Only ingestion requests a GPU.
+services:
+  ingestion:
+    image: avggraffiti-ingestion:cuda
+    build:
+      args:
+        PYTORCH_INDEX: https://download.pytorch.org/whl/cu126
+    environment:
+      BIREFNET_DEVICE: cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

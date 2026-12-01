@@ -1,0 +1,29 @@
+# Uses your EXISTING PostgreSQL/PostGIS database; does not deploy ingestion or expose it.
+x-web: &web
+  image: avggraffiti-web:local
+  build:
+    context: .
+    dockerfile: Dockerfile.web
+  env_file: .env
+  read_only: true
+  tmpfs:
+    - /tmp:size=128m,noexec,nosuid
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 128
+
+services:
+  api:
+    <<: *web
+    restart: unless-stopped
+    ports: ["127.0.0.1:8000:8000"]
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+  migrate:
+    <<: *web
+    profiles: [tools]
+    command: ["python", "-m", "src.web.migrate"]

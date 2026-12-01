@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from flockform.database import ExtractionStore, StoredMask
+from flockform.storage.database import ExtractionStore, StoredMask
 
 
 def test_save_batches_masks_and_reuses_verified_photo_id():

@@ -4,8 +4,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from flockform.average_tag_weighted_graph import synthesize_weighted_graph
-from flockform.weighted_graph_inputs import graph_from_mask
+from flockform.synthesis.graph_inputs import graph_from_mask
+from flockform.synthesis.weighted_graph import synthesize_weighted_graph
 
 
 def test_normal_synthesis_writes_only_final_render_and_debug_is_identical(tmp_path):

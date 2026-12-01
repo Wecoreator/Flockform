@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "flockform"
 version = "0.1.0"
-description = "Average graffiti tags computed from geotagged photos: GPU ingestion pipeline, synthesis CLI and a static website."
+description = "Average graffiti tags computed from geotagged photos: GPU ingestion worker library, synthesis CLI and a static website."
 readme = "README.md"
 license = "MIT"
 authors = [{ name = "Paul Ammann" }]
@@ -22,8 +22,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Offline ingestion pipeline (GroundingDINO + CLIP + BiRefNet). Pin matched versions with
-# docker/constraints-ingestion.txt.
+# GPU ingestion worker library (flockform.ingestion: GroundingDINO + CLIP + BiRefNet). The
+# deploying project pins matched versions; flockform only declares lower bounds.
 ingestion = [
     "torch>=2.6",
     "torchvision",
@@ -43,10 +43,8 @@ Repository = "https://github.com/Wecoreator/Flockform"
 Issues = "https://github.com/Wecoreator/Flockform/issues"
 
 [project.scripts]
-flockform-ingest = "flockform.ingestion_worker:main"
-flockform-synthesize = "flockform.synthesis_worker:main"
+flockform-synthesize = "flockform.synthesis.cli:main"
 flockform-export = "flockform.web.export_static:main"
-flockform-pipeline = "flockform.main:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

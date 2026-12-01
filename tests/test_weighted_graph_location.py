@@ -8,10 +8,10 @@ from unittest.mock import Mock, patch
 import numpy as np
 import pytest
 
-from flockform.artifacts import RunArtifactWriter
 from flockform.config import load_pipeline_config
-from flockform.database import ExtractionStore, location_weights
-from flockform.pipeline import GraffitiPipeline
+from flockform.storage.database import ExtractionStore
+from flockform.synthesis.selection import location_weights
+from flockform.synthesis.service import SynthesisService
 
 
 def test_distance_weights_keep_every_selected_image_influential():
@@ -48,21 +48,17 @@ def test_nearest_masks_query_uses_spatial_index_before_loading_blobs():
 
 def test_location_route_passes_nearest_valid_graphs_and_distance_weights(tmp_path):
     cfg, _ = load_pipeline_config(Path(__file__).resolve().parents[1] / "flockform/config.yaml")
-    writer = RunArtifactWriter(cfg, tmp_path / "run")
-    with patch.dict("os.environ", {"DATABASE_URL": "postgresql://localhost/test"}):
-        with patch("flockform.database.ExtractionStore"):
-            pipeline = GraffitiPipeline(cfg, writer.run_root, writer)
-    pipeline.store = Mock()
-    pipeline.processing_version = "this-extraction-version"
-    pipeline.store.nearest_masks.return_value = [SimpleNamespace(distance_km=i) for i in range(50)]
+    store = Mock()
+    service = SynthesisService(cfg, tmp_path / "run", store)
+    store.nearest_masks.return_value = [SimpleNamespace(distance_km=i) for i in range(50)]
     sources = [{"distance_km": float(i), "color_rgb": [20, 40, 60]}
                for i in range(50)]
     fake_graphs = [{"graph_id": i} for i in range(50)]
-    with patch("flockform.weighted_graph_inputs.nearby_graph_inputs", return_value=(fake_graphs, sources)) as inputs:
-        with patch("flockform.average_tag_weighted_graph.synthesize_weighted_graph",
+    with patch("flockform.synthesis.graph_inputs.nearby_graph_inputs", return_value=(fake_graphs, sources)) as inputs:
+        with patch("flockform.synthesis.weighted_graph.synthesize_weighted_graph",
                    return_value={"outputs": {"final_rendered_average_tag": "render.png"}}) as synth:
-            report = pipeline.run_at_location(52.1, 13.2)
-    pipeline.store.nearest_masks.assert_called_once_with(52.1, 13.2, 50, selection_seed=cfg.average_tag_weighted_graph.selection_seed)
+            report = service.run_at_location(52.1, 13.2)
+    store.nearest_masks.assert_called_once_with(52.1, 13.2, 50, selection_seed=cfg.average_tag_weighted_graph.selection_seed)
     inputs.assert_called_once()
     assert inputs.call_args.kwargs["limit"] == 50
     weights = synth.call_args.args[1]
@@ -70,4 +66,5 @@ def test_location_route_passes_nearest_valid_graphs_and_distance_weights(tmp_pat
     assert weights[0] > weights[-1]
     assert report["query"]["nearest_count"] == 50
     assert synth.call_args.kwargs["debug"] is False
-    assert not writer.run_root.exists()
+    assert synth.call_args.kwargs["stroke_width"] == cfg.average_tag_weighted_graph.stroke_width
+    assert not service.run_root.exists()

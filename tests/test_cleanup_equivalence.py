@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from flockform.config import PostprocessingCleanupConfig
-from flockform.postprocessing_cleanup import PostprocessingCleanupStage
+from flockform.ingestion.stages.cleanup import PostprocessingCleanupStage
 
 
 class OriginalCleanup(PostprocessingCleanupStage):

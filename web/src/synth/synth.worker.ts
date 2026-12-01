@@ -19,6 +19,7 @@ export type WorkerMessage =
   | { type: 'progress'; stage: string; fraction: number }
   | { type: 'ready' }
   | { type: 'tiles'; tiles: string[]; reachKm: number }
+  | { type: 'preview'; stage: 'assembly' | 'relaxed'; png: string }
   | { type: 'done'; png: Uint8Array<ArrayBuffer>; summary: Summary }
   | { type: 'error'; message: string };
 
@@ -56,8 +57,9 @@ async function boot(base: string, codeUrl: string) {
   if (!code.ok) throw new Error('Could not load the synthesis code');
   py.unpackArchive(await code.arrayBuffer(), 'zip', { extractDir: '/work' });
   py.globals.set('_js_progress', (stage: string, fraction: number) => post({ type: 'progress', stage, fraction }));
+  py.globals.set('_js_preview', (stage: 'assembly' | 'relaxed', png: string) => post({ type: 'preview', stage, png }));
   py.runPython(`
-import sys, json
+import sys, json, base64
 sys.path.insert(0, '/work')
 from flockform.synthesis.recipe import select_rows, build_recipe
 from flockform.synthesis.browser import render_png
@@ -72,7 +74,9 @@ def _build(candidates_json, masks_json, count, settings_json):
         return json.dumps({"error": str(error)})
 
 def _render(snapshot_json):
-    return render_png(json.loads(snapshot_json), _js_progress)
+    def preview(stage, png):
+        _js_preview(stage, base64.b64encode(png).decode("ascii"))
+    return render_png(json.loads(snapshot_json), _js_progress, preview)
 `);
   post({ type: 'progress', stage: 'boot', fraction: 1 });
   engine = { py, codeUrl };

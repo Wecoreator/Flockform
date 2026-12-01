@@ -17,11 +17,12 @@ from .weighted_graph import synthesize_weighted_graph
 DEFAULT_COLOR = (123, 108, 113)
 
 
-def render_png(payload: dict, progress=None) -> bytes:
+def render_png(payload: dict, progress=None, preview=None) -> bytes:
     """Render the final average tag PNG from a server snapshot.
 
     `progress(stage, fraction)` is optional and only reports; stages are
     "graphs" (per source), "vote", "force", "relax", "finish" and "done".
+    `preview(stage, png)` optionally receives small "assembly" and "relaxed" PNGs.
     """
     report = progress or (lambda stage, fraction=0.0: None)
     cv2.setNumThreads(1)
@@ -49,6 +50,6 @@ def render_png(payload: dict, progress=None) -> bytes:
             graphs, weights, Path(directory), color_rgb=color, debug=False, progress=report,
             seam_gap_px=cfg["seam_gap_px"], min_detached_length_px=cfg["min_detached_length_px"],
             max_components=cfg["max_components"], detached_clearance_px=cfg["detached_clearance_px"],
-            stroke_width=cfg.get("stroke_width", "auto"),
+            stroke_width=cfg.get("stroke_width", "auto"), preview=preview,
         )
         return (Path(directory) / "final_average_tag.png").read_bytes()

@@ -23,7 +23,12 @@ export function cancelSynthesis() {
   engineLoaded = false;
 }
 
-export function runSynthesis(input: SynthesisInput, onProgress: (p: Progress) => void, onTiles: (tiles: string[], reachKm: number) => void):
+export function runSynthesis(
+  input: SynthesisInput,
+  onProgress: (p: Progress) => void,
+  onTiles: (tiles: string[], reachKm: number) => void,
+  onPreview: (stage: 'assembly' | 'relaxed', url: string) => void,
+):
     Promise<{ png: Uint8Array<ArrayBuffer>; summary: Summary }> {
   // Keep a loaded engine between runs; start a fresh worker only when none is alive.
   const current = worker ?? (worker = new SynthWorker());
@@ -34,6 +39,7 @@ export function runSynthesis(input: SynthesisInput, onProgress: (p: Progress) =>
       if (message.type === 'progress') onProgress({ stage: message.stage, fraction: message.fraction });
       else if (message.type === 'ready') { engineLoaded = true; markWarm(); }
       else if (message.type === 'tiles') onTiles(message.tiles.map((tile) => `data:image/png;base64,${tile}`), message.reachKm);
+      else if (message.type === 'preview') onPreview(message.stage, `data:image/png;base64,${message.png}`);
       else if (message.type === 'done') resolve({ png: message.png, summary: message.summary });
       else if (message.type === 'error') reject(new Error(message.message)); // the engine stays loaded
     };

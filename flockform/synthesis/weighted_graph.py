@@ -264,6 +264,7 @@ def synthesize_weighted_graph(
     detached_clearance_px: int = 6,
     debug: bool = False,
     progress=None,
+    preview=None,
 ) -> dict:
     """Build a seed-free tag; all provided graphs vote and exert local force.
 
@@ -287,6 +288,20 @@ def synthesize_weighted_graph(
     out_dir.mkdir(parents=True, exist_ok=True)
     ids = [int(g["graph_id"]) for g in graphs]
     thickness, measured_width = resolve_stroke_width(stroke_width, graphs, w)
+
+    def colorize(ink: np.ndarray) -> np.ndarray:
+        alpha = ink.astype(np.float32)[:, :, None] / 255.
+        return np.rint(255 * (1 - alpha) + np.asarray(color_rgb) * alpha).astype(np.uint8)
+
+    def emit_preview(stage: str, graph: dict) -> None:
+        if preview is None:
+            return
+        rgb = colorize(_render_final_average_tag(graph, SIZE, thickness))
+        small = cv2.resize(rgb, (256, 256), interpolation=cv2.INTER_AREA)
+        ok, png = cv2.imencode(".png", cv2.cvtColor(small, cv2.COLOR_RGB2BGR))
+        if ok:
+            preview(stage, png.tobytes())
+
     report("vote")
     masks = [_render_graph_basic(g, SIZE, thickness=2) for g in graphs]
     if debug:
@@ -308,6 +323,7 @@ def synthesize_weighted_graph(
         raise ValueError("No assembled graph survived the component-length filter")
     assemblies.sort(key=lambda entry: -entry[0])
     _, chosen, assembled, splice_debug, before_sizes = assemblies[0]
+    emit_preview("assembly", assembled)
     if debug:
         vote_image(graphs, ids, votes, chosen).save(out_dir / "02_motif_votes.png")
         candidates = Image.new("RGB", (SIZE * len(assemblies), SIZE + 40), "white")
@@ -337,6 +353,7 @@ def synthesize_weighted_graph(
         anchor=.018, lap_gain=.21, displacement_smooth=.10,
         on_iteration=lambda i, n: report("relax", i / n),
     )
+    emit_preview("relaxed", relaxed)
     if debug:
         relaxed_img = _render_final_average_tag(relaxed, SIZE, thickness)
         save_png(relaxed_img, out_dir / "06_relaxed.png")
@@ -353,8 +370,7 @@ def synthesize_weighted_graph(
     if debug:
         save_png(final_img, out_dir / "07_fused.png")
         (out_dir / "final_graph.json").write_text(json.dumps(final, indent=2))
-    alpha = final_img.astype(np.float32)[:, :, None] / 255.
-    rgb = np.rint(255 * (1 - alpha) + np.asarray(color_rgb) * alpha).astype(np.uint8)
+    rgb = colorize(final_img)
     save_png(rgb, out_dir / "final_average_tag.png")
     report("done", 1.0)
     if debug:

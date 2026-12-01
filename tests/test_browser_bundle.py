@@ -39,6 +39,10 @@ def test_browser_render_png_produces_512_png():
     png = render_png(payload, lambda stage, fraction=0.0: stages.append(stage))
     assert Image.open(BytesIO(png)).size == (512, 512)
     assert "graphs" in stages
+    previews = []
+    assert render_png(payload, preview=lambda stage, frame: previews.append((stage, frame))) == png
+    assert [stage for stage, _ in previews] == ["assembly", "relaxed"]
+    assert all(Image.open(BytesIO(frame)).size == (256, 256) for _, frame in previews)
 
 
 def test_code_bundle_runs_standalone_without_database_gpu_or_config_code(tmp_path):

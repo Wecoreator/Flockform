@@ -28,8 +28,7 @@ export function Mosaic({ tiles, run }: { tiles: string[]; run: RunState }) {
   const reading = run.stage === 'graphs';
   const passed = run.plan.indexOf(run.stage) > run.plan.indexOf('graphs');
   const read = passed ? tiles.length : reading ? Math.floor(run.fraction * tiles.length) : 0;
-  const finishing = run.stage === 'relax' || run.stage === 'finish';
-  return <div className={`mosaic ${passed ? 'settled' : ''} ${finishing ? 'finishing' : ''}`} style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }} aria-hidden="true">
+  return <div className={`mosaic ${passed ? 'settled' : ''}`} style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }} aria-hidden="true">
     {tiles.map((src, i) => <img key={i} className={i < read ? 'tile read' : i === read && reading ? 'tile active' : 'tile'} src={src} alt="" />)}
   </div>;
 }
@@ -38,18 +37,16 @@ export function ProgressPanel({ run, speed, onCancel }: { run: RunState; speed: 
   const now = useNow(true);
   const elapsed = (now - run.startedAt) / 1000;
   const computeElapsed = run.computeStartedAt ? (now - run.computeStartedAt) / 1000 : 0;
-  const percent = Math.round(overallProgress(run.plan, run.stage, run.fraction) * 100);
+  const progress = overallProgress(run.plan, run.stage, run.fraction);
+  const percent = Math.round(progress * 100);
   const left = secondsRemaining(run.plan, run.stage, run.fraction, computeElapsed, speed);
   const { label } = STAGES[run.stage];
-  const index = run.plan.indexOf(run.stage);
   const detail = run.stage === 'download' ? `${mib(run.fraction * ENGINE_DOWNLOAD_MB * 1048576)} of ${ENGINE_DOWNLOAD_MB} MB`
     : run.stage === 'relax' ? `${Math.round(run.fraction * 100)}%` : '';
-  return <div className="progress" role="progressbar" aria-label="Building your mark" aria-valuemin={0} aria-valuemax={100}
-              aria-valuenow={percent} aria-valuetext={`${label}, ${percent} percent`}>
-    <div className="segments" aria-hidden="true">
-      {run.plan.map((id, i) => <i key={id} style={{ flexGrow: STAGES[id].weight }} className={i < index ? 'done' : i === index ? 'current' : ''}>
-        <b style={{ transform: `scaleX(${i < index ? 1 : i === index ? run.fraction : 0})` }} />
-      </i>)}
+  return <div className="progress">
+    <div className="progress-track" role="progressbar" aria-label="Building your mark" aria-valuemin={0} aria-valuemax={100}
+         aria-valuenow={percent} aria-valuetext={`${label}, ${percent} percent`}>
+      <div className="progress-fill" style={{ width: `${progress * 100}%` }} />
     </div>
     <div className="progress-line">
       <strong>{label}</strong>

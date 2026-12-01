@@ -16,11 +16,20 @@ maplibregl.setWorkerUrl(mapWorkerUrl);
 
 const BRAND = `${import.meta.env.BASE_URL}brand/`;
 const COLORS = ['#DCEAF7', '#9FC7EA', '#4E8FCE', '#1F5F9E'] as const;
+const MIN_SAMPLES = 5;
+const MAX_SAMPLES = 100;
+const validCount = (count: number) => Number.isInteger(count) && count >= MIN_SAMPLES && count <= MAX_SAMPLES;
 const LABELS = ['1–9', '10–49', '50–149', '150+'];
 const GITHUB_URL = 'https://github.com/Wecoreator/Flockform';
 type Summary = { tag_count: number; photo_count: number; location_count: number; max_distance_km: number };
 type Pin = { latitude: number; longitude: number };
 type Result = { url: string; summary: Summary; shareUrl: string };
+
+function decodeImage(url: string) {
+  const image = new Image();
+  image.src = url;
+  return image.decode();
+}
 
 function MapView({ config, data, pin, reachKm, onPin }: { config: Config; data: Loaded; pin: Pin | null; reachKm: number | null; onPin: (pin: Pin) => void }) {
   const container = useRef<HTMLDivElement>(null);
@@ -145,6 +154,7 @@ function App() {
   const [longitude, setLongitude] = useState('');
   const [count, setCount] = useState(50);
   const [result, setResult] = useState<Result | null>(null);
+  const [previews, setPreviews] = useState<string[]>([]);
   const [run, setRun] = useState<RunState | null>(null);
   const [tiles, setTiles] = useState<string[]>([]);
   const [reachKm, setReachKm] = useState<number | null>(null);
@@ -162,7 +172,9 @@ function App() {
     let live = true;
     Promise.all([loadConfig(), loadIndex()]).then(([cfg, loaded]) => {
       if (!live) return;
-      setConfig(cfg); setData(loaded); setCount((current) => (reload === 0 ? cfg.sample_count : current)); setError('');
+      setConfig(cfg); setData(loaded);
+      setCount((current) => reload === 0 ? Math.max(MIN_SAMPLES, Math.min(MAX_SAMPLES, cfg.sample_count)) : current);
+      setError('');
     }).catch(() => { if (live) setError('Could not load the map data. Please retry.'); });
     return () => { live = false; };
   }, [reload]);
@@ -177,7 +189,7 @@ function App() {
     sequence.current++;
     cancelSynthesis();
     clearImage();
-    setResult(null); setRun(null); setTiles([]); setReachKm(null); setBusy(false); setError(''); setNotice('');
+    setResult(null); setPreviews([]); setRun(null); setTiles([]); setReachKm(null); setBusy(false); setError(''); setNotice('');
   }, [clearImage]);
 
   const pick = useCallback((value: Pin) => {
@@ -194,7 +206,7 @@ function App() {
     if (!params.has('lat') || !params.has('lon') || !Number.isFinite(lat) || !Number.isFinite(lon)
         || lat < -90 || lat > 90 || lon < -180 || lon > 180) return;
     setPin({ latitude: lat, longitude: lon }); setLatitude(lat.toFixed(6)); setLongitude(lon.toFixed(6));
-    if (Number.isInteger(n) && n >= 3 && n <= 100) setCount(n);
+    if (validCount(n)) setCount(n);
     setNotice('Link loaded. Press the button to build this mark.');
   }, [config]);
 
@@ -209,11 +221,11 @@ function App() {
   }
 
   async function generate() {
-    if (!pin || !config || !data) return;
+    if (!pin || !config || !data || !validCount(count)) return;
     const token = ++sequence.current;
     cancelSynthesis();
     clearImage();
-    setBusy(true); setError(''); setResult(null); setNotice(''); setTiles([]);
+    setBusy(true); setError(''); setResult(null); setPreviews([]); setNotice(''); setTiles([]);
     const found = candidates(data, pin.latitude, pin.longitude, count, config.max_radius_km);
     const info = assess(found, count);
     if (info.available < count) {
@@ -224,6 +236,8 @@ function App() {
     setReachKm(found[count - 1].distance_km);
     const plan = planStages({ coldEngine: !isEngineWarm(), engineRunning: engineRunning() });
     setRun({ plan, stage: 'locate', fraction: 0, startedAt: Date.now(), computeStartedAt: null });
+    let displayedStage = 0;
+    let finalReceived = false;
     try {
       const { png, summary } = await runSynthesis(
         { config, shardZoom: data.index.shard_zoom, candidates: found, count },
@@ -233,16 +247,32 @@ function App() {
         },
         (sources, reach) => {
           if (sequence.current === token) { setTiles(sources); setReachKm(reach); }
+        },
+        async (stage, url) => {
+          if (sequence.current !== token || finalReceived) return;
+          try { await decodeImage(url); } catch { return; }
+          const order = stage === 'assembly' ? 1 : 2;
+          if (sequence.current !== token || finalReceived || order <= displayedStage) return;
+          displayedStage = order;
+          setPreviews((previous) => [...previous, url]);
         });
       if (sequence.current !== token) return;
+      finalReceived = true;
       setEngineWarm(true);
-      imageUrl.current = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
+      const url = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
+      imageUrl.current = url;
+      await decodeImage(url);
+      if (sequence.current !== token) return;
       const shareUrl = shareUrlFor(pin, count);
-      setResult({ url: imageUrl.current, summary, shareUrl });
+      setResult({ url, summary, shareUrl });
       window.history.replaceState(null, '', shareUrl);
-      setRun(null); setReachKm(null); setBusy(false);
+      setReachKm(null); setBusy(false);
     } catch (err) {
-      if (sequence.current === token) { setRun(null); setReachKm(null); setBusy(false); setError((err as Error).message); }
+      if (sequence.current === token) {
+        finalReceived = true;
+        clearImage();
+        setPreviews([]); setTiles([]); setRun(null); setReachKm(null); setBusy(false); setError((err as Error).message);
+      }
     }
   }
 
@@ -282,19 +312,20 @@ function App() {
           <label>Longitude<input type="text" inputMode="decimal" autoComplete="off" value={longitude} onChange={(e) => setLongitude(e.target.value)} placeholder="13.405000" required /></label>
           <button className="secondary coordinate-button" type="submit">Place pin</button>
         </form>
-        <label className="sample-label">Graffiti samples <input type="number" min="3" max="100" step="1" value={count} disabled={busy} onChange={(e) => { setCount(Number(e.target.value)); clearImage(); setResult(null); }} /></label>
+        <label className="sample-label">Graffiti samples <input type="number" min={MIN_SAMPLES} max={MAX_SAMPLES} step="1" value={count || ''} disabled={busy} onChange={(e) => { setCount(Number(e.target.value)); clearImage(); setResult(null); setPreviews([]); setRun(null); setTiles([]); }} /></label>
         <p className="small">Up to {config?.max_radius_km ?? '…'} km from your pin. Colored cells show observed samples—not guaranteed availability.</p>
-        <button className="primary" disabled={!pin || !config || !data || busy || !Number.isInteger(count) || count < 3 || count > 100} onClick={() => void generate()}>{buttonLabel}<span aria-hidden="true">↗</span></button>
+        <button className="primary" style={{ '--map-blue': COLORS[3] } as React.CSSProperties} disabled={!pin || !config || !data || busy || !validCount(count)} onClick={() => void generate()}>{buttonLabel}<span aria-hidden="true">↗</span></button>
         <DeviceNote capability={capability} engineWarm={engineWarm} onRetest={retest} />
         <div aria-live="polite" aria-atomic="true">{error && config && <p className="error" role="alert">{error}</p>}{notice && <p className="notice">{notice}</p>}</div>
         <div className={`result ${busy ? 'loading' : ''}`} aria-busy={busy}>
-          {result ? <button type="button" className="image-trigger" aria-label="Maximize generated graffiti" onClick={() => gallery.current?.showModal()}>
-              <img className="final" src={result.url} alt="Location-weighted synthesized graffiti" />
-            </button>
-            : run && tiles.length ? <Mosaic tiles={tiles} run={run} />
+          {run && tiles.length ? <Mosaic tiles={tiles} run={run} />
             : <div className="empty-result"><img src={`${BRAND}empty-state.svg`} alt="" /><p>{busy ? 'Looking for nearby tags' : 'Your collective mark appears here'}</p></div>}
+          {previews.map((url, index) => <img key={index} className="mark-frame" src={url} alt="" aria-hidden="true" />)}
+          {result && <button type="button" className="mark-frame image-trigger" aria-label="Maximize generated graffiti" onClick={() => gallery.current?.showModal()}>
+            <img src={result.url} alt="Location-weighted synthesized graffiti" />
+          </button>}
         </div>
-        {run && <ProgressPanel run={run} speed={speedFactor(capability)} onCancel={cancel} />}
+        {busy && run && <ProgressPanel run={run} speed={speedFactor(capability)} onCancel={cancel} />}
         {result && <>
           <div className="stats"><div><strong>{result.summary.tag_count}</strong><span>tags</span></div><div><strong>{result.summary.photo_count}</strong><span>photos</span></div><div><strong>{result.summary.max_distance_km.toFixed(2)}</strong><span>km reach</span></div></div>
           <div className="result-actions"><button type="button" className="secondary" onClick={() => gallery.current?.showModal()}>Maximize image</button><a className="secondary" href={result.url} download="flockform.png">Download PNG</a><button className="secondary" onClick={() => void share()}>Copy share link</button></div>

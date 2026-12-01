@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 import pytest
 
-from src.weighted_graph_core import prune_fragments, separate_detached_components, solve, solve_distance
+from flockform.weighted_graph_core import prune_fragments, separate_detached_components, solve, solve_distance
 
 
 def _edge(graph, start, end):

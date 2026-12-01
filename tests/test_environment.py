@@ -2,13 +2,13 @@ from unittest.mock import patch
 import os
 import pytest
 
-from src.environment import load_project_environment
-from src.web.settings import WebSettings
+from flockform.environment import load_project_environment
+from flockform.web.settings import WebSettings
 
 
 def test_root_env_takes_precedence_over_legacy_and_interpolates(tmp_path):
-    (tmp_path / "src").mkdir()
-    (tmp_path / "src/.env").write_text("DATABASE_URL=legacy\nWEB_CACHE_DAYS=2\n")
+    (tmp_path / "flockform").mkdir()
+    (tmp_path / "flockform/.env").write_text("DATABASE_URL=legacy\nWEB_CACHE_DAYS=2\n")
     (tmp_path / ".env").write_text("DATABASE_URL=project\nTEST_DATABASE_COPY=${DATABASE_URL}\nWEB_CACHE_DAYS=7\n")
     with patch.dict(os.environ, {}, clear=True):
         load_project_environment(tmp_path)
@@ -26,8 +26,8 @@ def test_explicit_environment_is_never_overwritten(tmp_path):
 
 
 def test_legacy_env_still_works_without_root_env(tmp_path):
-    (tmp_path / "src").mkdir()
-    (tmp_path / "src/.env").write_text("DATABASE_URL=legacy\n")
+    (tmp_path / "flockform").mkdir()
+    (tmp_path / "flockform/.env").write_text("DATABASE_URL=legacy\n")
     with patch.dict(os.environ, {}, clear=True):
         load_project_environment(tmp_path)
         assert os.environ["DATABASE_URL"] == "legacy"
@@ -39,7 +39,7 @@ def test_legacy_env_still_works_without_root_env(tmp_path):
 ])
 def test_web_uses_single_database_url(dsn):
     with patch.dict(os.environ, {"DATABASE_URL": dsn}, clear=True), \
-            patch("src.environment.load_project_environment"):
+            patch("flockform.environment.load_project_environment"):
         assert WebSettings.from_environment().database_url == dsn
 
 
@@ -51,6 +51,6 @@ def test_web_requires_postgresql_url(dsn):
 
 
 def test_web_requires_database_url():
-    with patch.dict(os.environ, {}, clear=True), patch("src.environment.load_project_environment"):
+    with patch.dict(os.environ, {}, clear=True), patch("flockform.environment.load_project_environment"):
         with pytest.raises(ValueError, match="DATABASE_URL is required"):
             WebSettings.from_environment()

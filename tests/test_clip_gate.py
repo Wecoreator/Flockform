@@ -5,10 +5,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from src.clip_gate import GateConfig, decide_summary
-from src.config import BiRefNetStageConfig, load_pipeline_config
-from src.database import processing_version, extraction_config
-from src.segmentation import BiRefNetCropStage
+from flockform.clip_gate import GateConfig, decide_summary
+from flockform.config import BiRefNetStageConfig, load_pipeline_config
+from flockform.database import processing_version, extraction_config
+from flockform.segmentation import BiRefNetCropStage
 
 
 def stage(gate):
@@ -75,7 +75,7 @@ def test_gate_failure_or_incomplete_decisions_does_not_silently_bypass():
 
 
 def test_default_config_matches_tested_recipe_and_disable_changes_version(tmp_path):
-    cfg, _ = load_pipeline_config(Path(__file__).resolve().parents[1]/'src/config.yaml', environment_overrides=False)
+    cfg, _ = load_pipeline_config(Path(__file__).resolve().parents[1]/'flockform/config.yaml', environment_overrides=False)
     assert cfg.clip_gate.enabled and cfg.clip_gate.allow_blank_wall_margin_override
     assert tuple(cfg.clip_gate.additional_negative_texts) == ('a photo of a street or bicycle track',)
     assert cfg.clip_gate.minimum_similarity == .20 and cfg.clip_gate.minimum_margin == .02
@@ -99,8 +99,8 @@ def test_blank_wall_exception_does_not_override_positive_floor_or_other_negative
 
 @pytest.mark.parametrize('enabled', [True, False])
 def test_ingestion_wiring_reuses_detector_clip_and_disable_needs_no_gate(monkeypatch, tmp_path, enabled):
-    from src import ingestion
-    cfg, _ = load_pipeline_config(Path(__file__).resolve().parents[1]/'src/config.yaml', environment_overrides=False)
+    from flockform import ingestion
+    cfg, _ = load_pipeline_config(Path(__file__).resolve().parents[1]/'flockform/config.yaml', environment_overrides=False)
     cfg = replace(cfg, clip_gate=replace(cfg.clip_gate, enabled=enabled))
     shared_clip = object()
     monkeypatch.setattr(ingestion, 'PreprocessingStage', lambda cfg: object())

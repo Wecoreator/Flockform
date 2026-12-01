@@ -12,17 +12,17 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from src.artifacts import RunArtifactWriter
-from src.config import load_pipeline_config
-from src.ingestion import IngestionService
-from src import ingestion_worker, synthesis_worker
-from src.synthesis import SynthesisService
+from flockform.artifacts import RunArtifactWriter
+from flockform.config import load_pipeline_config
+from flockform.ingestion import IngestionService
+from flockform import ingestion_worker, synthesis_worker
+from flockform.synthesis import SynthesisService
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def config():
-    return load_pipeline_config(ROOT / "src/config.yaml")[0]
+    return load_pipeline_config(ROOT / "flockform/config.yaml")[0]
 
 
 def test_synthesis_import_and_render_without_model_dependencies(tmp_path):
@@ -35,19 +35,19 @@ class BlockModels(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname.split('.')[0] in {'torch', 'torchvision', 'transformers', 'huggingface_hub', 'timm', 'kornia', 'einops'}:
             raise AssertionError('GPU dependency imported: ' + fullname)
-        if fullname in {'src.ingestion', 'src.pipeline', 'src.bounding_boxes', 'src.segmentation'}:
+        if fullname in {'flockform.ingestion', 'flockform.pipeline', 'flockform.bounding_boxes', 'flockform.segmentation'}:
             raise AssertionError('Ingestion imported: ' + fullname)
 sys.meta_path.insert(0, BlockModels())
-from src import SynthesisService
-from src import synthesis_worker
-from src.main import parse_args
-from src.average_tag_weighted_graph import synthesize_weighted_graph
-from src.weighted_graph_inputs import graph_from_mask
-from src.config import load_pipeline_config
+from flockform import SynthesisService
+from flockform import synthesis_worker
+from flockform.main import parse_args
+from flockform.average_tag_weighted_graph import synthesize_weighted_graph
+from flockform.weighted_graph_inputs import graph_from_mask
+from flockform.config import load_pipeline_config
 import numpy as np
 import cv2
 import copy
-cfg, _ = load_pipeline_config(Path('src/config.yaml'))
+cfg, _ = load_pipeline_config(Path('flockform/config.yaml'))
 mask = np.zeros((512, 512), dtype=np.uint8)
 cv2.line(mask, (60, 100), (420, 400), 255, 8)
 graph = graph_from_mask(mask, 0, 'test')
@@ -71,9 +71,9 @@ def test_ingestion_batch_does_not_synthesize(tmp_path):
         service = IngestionService(cfg, tmp_path, RunArtifactWriter(cfg, tmp_path))
     def process(path):
         service.photo_ids.append(42)
-    with patch("src.ingestion.iter_images", return_value=[tmp_path / "photo.jpg"]):
+    with patch("flockform.ingestion.iter_images", return_value=[tmp_path / "photo.jpg"]):
         with patch.object(service, "process_image", side_effect=process):
-            with patch("src.synthesis.SynthesisService.run_for_photos") as synth:
+            with patch("flockform.synthesis.SynthesisService.run_for_photos") as synth:
                 assert service.run() == [42]
     synth.assert_not_called()
     assert not hasattr(service, "run_at_location")
@@ -84,7 +84,7 @@ def test_ingestion_cache_hit_returns_handoff(tmp_path):
     Image.fromarray(np.zeros((8, 8, 3), np.uint8)).save(image)
     cfg = config()
     with patch.dict("os.environ", {"DATABASE_URL": "postgresql://localhost/test"}):
-        with patch("src.database.ExtractionStore") as store:
+        with patch("flockform.database.ExtractionStore") as store:
             store.return_value.has_extraction.return_value = True
             store.return_value.photo_id.return_value = 42
             service = IngestionService(cfg, tmp_path / "run", RunArtifactWriter(cfg, tmp_path / "run"))
@@ -122,7 +122,7 @@ def test_synthesis_stdin_isolates_outputs_and_recovers_after_error(tmp_path, cap
     def render(*args):
         paths.append(service.run_root)
         return report
-    with patch("src.synthesis_worker.load_pipeline_config", return_value=(config(), {})):
+    with patch("flockform.synthesis_worker.load_pipeline_config", return_value=(config(), {})):
         with patch.object(SynthesisService, "from_environment", return_value=service):
             with patch.object(service, "run_for_photos", side_effect=render) as photos:
                 with patch.object(service, "run_at_location", side_effect=render) as location:
@@ -140,8 +140,8 @@ def test_synthesis_stdin_isolates_outputs_and_recovers_after_error(tmp_path, cap
 def test_ingestion_stdin_reuses_service_and_continues_after_error(tmp_path, capsys):
     service = Mock()
     service.ingest_image.side_effect = [RuntimeError("bad upload"), {"photo_id": 42, "output_dir": None}]
-    with patch("src.ingestion_worker.load_pipeline_config", return_value=(config(), {})):
-        with patch("src.ingestion_worker.IngestionService", return_value=service) as factory:
+    with patch("flockform.ingestion_worker.load_pipeline_config", return_value=(config(), {})):
+        with patch("flockform.ingestion_worker.IngestionService", return_value=service) as factory:
             with patch("sys.stdin", StringIO("bad.png\ngood.png\n")):
                 ingestion_worker.main(["--stdin-images"])
     results = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
@@ -155,8 +155,8 @@ def test_ingestion_stdin_reuses_service_and_continues_after_error(tmp_path, caps
 
 def test_ingestion_stdin_without_input_does_not_scan_or_load_models(tmp_path):
     service = Mock()
-    with patch("src.ingestion_worker.load_pipeline_config", return_value=(config(), {})):
-        with patch("src.ingestion_worker.IngestionService", return_value=service):
+    with patch("flockform.ingestion_worker.load_pipeline_config", return_value=(config(), {})):
+        with patch("flockform.ingestion_worker.IngestionService", return_value=service):
             with patch("sys.stdin", StringIO("")):
                 ingestion_worker.main(["--stdin-images"])
     service.run.assert_not_called()
@@ -169,7 +169,7 @@ def test_synthesis_stdin_explains_it_does_not_consume_web_jobs(tmp_path, caplog)
     import logging
     service = Mock()
     caplog.set_level(logging.INFO)
-    with patch("src.synthesis_worker.load_pipeline_config", return_value=(config(), {})):
+    with patch("flockform.synthesis_worker.load_pipeline_config", return_value=(config(), {})):
         with patch.object(SynthesisService, "from_environment", return_value=service):
             with patch("sys.stdin", StringIO("")):
                 synthesis_worker.main(["--stdin-jobs"])
@@ -210,7 +210,7 @@ def test_ingestion_model_setup_progress_has_four_real_stages(tmp_path):
     with ExitStack() as stack:
         stack.enter_context(patch.object(service, "_progress", return_value=context))
         for name in names:
-            stack.enter_context(patch(f"src.ingestion.{name}"))
+            stack.enter_context(patch(f"flockform.ingestion.{name}"))
         service._initialize_stages()
     assert bar.update.call_count == 4
     assert "Detector + CLIP" in str(bar.set_postfix_str.call_args_list)
@@ -219,8 +219,8 @@ def test_ingestion_model_setup_progress_has_four_real_stages(tmp_path):
 
 def test_ingestion_cli_no_progress_sets_service_mode(tmp_path):
     service = Mock()
-    with patch("src.ingestion_worker.load_pipeline_config", return_value=(config(), {})):
-        with patch("src.ingestion_worker.IngestionService", return_value=service):
+    with patch("flockform.ingestion_worker.load_pipeline_config", return_value=(config(), {})):
+        with patch("flockform.ingestion_worker.IngestionService", return_value=service):
             with patch("sys.stdin", StringIO("")):
                 ingestion_worker.main(["--stdin-images", "--no-progress"])
     assert service.show_progress is False

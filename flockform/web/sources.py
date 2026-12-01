@@ -1,7 +1,7 @@
 """Read-only extraction adapter: no schema initialization or original blob access."""
 import math
 
-from src.database import NearbyMask, select_location_tags
+from flockform.database import NearbyMask, select_location_tags
 
 
 MERCATOR_RADIUS = 6378137.0

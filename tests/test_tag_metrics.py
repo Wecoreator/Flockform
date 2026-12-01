@@ -3,7 +3,7 @@ import unittest
 import cv2
 import numpy as np
 
-from src.tag_metrics import measure_tag, representative_color
+from flockform.tag_metrics import measure_tag, representative_color
 
 
 class TagMetricsTest(unittest.TestCase):

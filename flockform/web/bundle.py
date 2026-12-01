@@ -8,7 +8,7 @@ import zipfile
 SYNTHESIS_MODULES = (
     "browser_synthesis", "average_tag_weighted_graph", "average_tag_graph", "weighted_graph_core",
     "weighted_graph_inputs", "average_tag_force_deform", "skeleton", "tag_metrics",
-    "progress", "tag_mask_filter", "io_utils",
+    "progress", "tag_mask_filter", "io_utils", "selection", "browser_recipe",
 )
 
 

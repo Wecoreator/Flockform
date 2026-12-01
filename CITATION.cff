@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use Flockform, please cite it as below."
+title: "Flockform"
+abstract: "Location-weighted average graffiti tags computed from geotagged photos, with a GPU ingestion pipeline and a static website that synthesizes the result in the browser."
+type: software
+authors:
+  - family-names: "Ammann"
+    given-names: "Paul"
+version: "0.1.0"
+date-released: "2026-12-01"
+license: MIT
+repository-code: "https://github.com/Wecoreator/Flockform"
+url: "https://wecoreator.github.io/Flockform/"
+keywords:
+  - graffiti
+  - computer vision
+  - geospatial
+  - pyodide

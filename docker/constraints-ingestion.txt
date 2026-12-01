@@ -1,5 +1,5 @@
 # Matched inference versions; model revisions remain pinned in flockform/config.yaml.
-torch==2.14.1
+torch==2.15.0
 torchvision==0.29.1
 transformers==5.15.1
 huggingface-hub==1.13.0

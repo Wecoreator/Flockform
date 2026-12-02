@@ -291,7 +291,7 @@ def alerts(report, prog=None, rate=None):
                     + (f' (last heartbeat {format_duration(newest)} ago)' if newest is not None else '')))
     if prog.dead:
         out.append(('error', f'{prog.dead:,} photo tasks failed permanently (dead); '
-                             'fix the cause, then run graffiti retry'))
+                             'fix the cause, then run flockform-crawl retry'))
     if prog.map_dead:
         out.append(('error', f'{prog.map_dead:,} mapping cells failed permanently'))
     if prog.expired_leases:

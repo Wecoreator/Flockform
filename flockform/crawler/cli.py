@@ -82,7 +82,7 @@ def main():
         # Read-only TUI: skip schema initialization (which may need admin credentials).
         from .monitoring.monitor import main as monitor_main
         raise SystemExit(monitor_main(sys.argv[2:]))
-    parser = argparse.ArgumentParser(description="PostgreSQL-backed Mapillary to full Flockform ingestion")
+    parser = argparse.ArgumentParser(prog="flockform-crawl", description="PostgreSQL-backed Mapillary to full Flockform ingestion")
     commands = parser.add_subparsers(dest="command",required=True)
     commands.add_parser("init",help="Auto-create compatible schemas/PostGIS; uses DATABASE_ADMIN_URL if supplied")
     map_parser = commands.add_parser("map",help="Map area first, checkpointing every metadata page to PostgreSQL")
@@ -119,7 +119,7 @@ def main():
     serve.add_argument("--host",default="127.0.0.1")
     serve.add_argument("--port",type=int,default=8080)
     commands.add_parser("monitor", add_help=False,
-        help="Interactive read-only run monitor TUI (coverage, quality, workers); see graffiti monitor --help")
+        help="Interactive read-only run monitor TUI (coverage, quality, workers); see flockform-crawl monitor --help")
     retry = commands.add_parser("retry",help="Explicitly requeue dead tasks after correcting the cause")
     retry.add_argument("--area",required=True)
     args = parser.parse_args()

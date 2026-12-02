@@ -55,7 +55,7 @@ def test_refresh_is_a_new_revision_not_a_reset_of_existing_rows(monkeypatch):
     assert mapping.register(cfg(),refresh=True)!=first
     assert all(sql.startswith('INSERT') for sql in statements)
     # Provenance is informational: a different code version does not change the area id.
-    monkeypatch.setattr('flockform.crawler.provenance.code_provenance',lambda:'flockform 9 / graffiti-production abc')
+    monkeypatch.setattr('flockform.crawler.provenance.code_provenance',lambda:'flockform 9+abc')
     assert mapping.register(cfg())==first
 
 

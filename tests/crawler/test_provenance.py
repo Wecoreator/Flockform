@@ -4,9 +4,10 @@ from flockform.crawler import provenance
 
 
 def test_build_provenance_formats():
-    assert provenance.build_provenance('0.4.0', 'abc1234', 'def5678') == 'flockform 0.4.0+abc1234 / graffiti-production def5678'
-    assert provenance.build_provenance('0.4.0', None, None) == 'flockform 0.4.0 / graffiti-production unknown'
-    assert provenance.build_provenance(None, None, 'def5678') == 'flockform unknown / graffiti-production def5678'
+    assert provenance.build_provenance('0.4.0', 'abc1234') == 'flockform 0.4.0+abc1234'
+    assert provenance.build_provenance('0.4.0', None) == 'flockform 0.4.0'
+    assert provenance.build_provenance(None, 'def5678') == 'flockform unknown+def5678'
+    assert provenance.build_provenance(None, None) == 'flockform unknown'
 
 
 def test_code_provenance_never_raises_when_git_is_unavailable(monkeypatch):
@@ -14,8 +15,8 @@ def test_code_provenance_never_raises_when_git_is_unavailable(monkeypatch):
         raise FileNotFoundError('git')
     monkeypatch.setattr(subprocess, 'run', fail)
     text = provenance.code_provenance()
-    assert text.startswith('flockform ') and text.endswith('/ graffiti-production unknown')
-    assert '+' not in text.split(' / ')[0]
+    assert text.startswith('flockform ')
+    assert '+' not in text
 
 
 def test_git_short_sha_handles_timeout_and_failure(monkeypatch, tmp_path):

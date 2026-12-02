@@ -1,6 +1,6 @@
 """Interactive terminal run monitor (read-only).
 
-    graffiti monitor [--area NAME_OR_ID | --latest] [--interval 15] [--detail-every 4]
+    flockform-crawl monitor [--area NAME_OR_ID | --latest] [--interval 15] [--detail-every 4]
 
 Starts with a run picker (most recently active run first); press s to switch runs.
 
@@ -48,7 +48,7 @@ class DatabaseSource:
     def _connection(self):
         if self.conn is None or self.conn.closed or self.conn.broken:
             from ..readonly_db import connect_readonly
-            self.conn = connect_readonly(self.dsn, application_name='graffiti-run-monitor')
+            self.conn = connect_readonly(self.dsn, application_name='flockform-run-monitor')
         return self.conn
 
     def _run(self, function, *args):
@@ -237,7 +237,7 @@ if App is not None:
             self.dismiss(None)
 
     class MonitorApp(App):
-        TITLE = 'Graffiti run monitor'
+        TITLE = 'flockform-crawl monitor'
         CSS = '''
         Screen { background: $surface; }
         #header { height: 1; background: $primary-background; color: $text; padding: 0 1; }
@@ -376,7 +376,7 @@ if App is not None:
             self.areas = areas
             if not areas:
                 self.picking = False
-                self.show_message('No areas in the database yet. Run graffiti map first.')
+                self.show_message('No areas in the database yet. Run flockform-crawl map first.')
                 return
             self.picking = True
             self.push_screen(RunPicker(areas, self.area_id), self.run_chosen)
@@ -422,7 +422,7 @@ if App is not None:
                 if self.area_id is None or next_area:
                     self.areas = self.source.areas()
                     if not self.areas:
-                        self.call_from_thread(self.show_message, 'No areas in the database yet. Run graffiti map first.')
+                        self.call_from_thread(self.show_message, 'No areas in the database yet. Run flockform-crawl map first.')
                         return
                     if next_area and self.area_id:
                         ids = [a['id'] for a in self.areas]
@@ -695,7 +695,7 @@ if App is not None:
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog='graffiti monitor', description=__doc__,
+    parser = argparse.ArgumentParser(prog='flockform-crawl monitor', description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--area', help='Open this area (id, id prefix or name) directly, skipping the run picker')
     parser.add_argument('--latest', action='store_true',

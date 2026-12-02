@@ -1,6 +1,6 @@
 """Read-only PostgreSQL connections for laptop monitors.
 
-Shared by the ``graffiti monitor`` terminal UI. The
+Shared by the ``flockform-crawl monitor`` terminal UI. The
 connection is forced read-only server-side and statements are time-bounded, so
 a monitor can never modify queues or hold long locks on the production database.
 """
@@ -64,7 +64,7 @@ def connect_monitor(dsn, settings, **kwargs):
         return psycopg.connect(dsn, hostaddr=addresses, **kwargs)
 
 
-def connect_readonly(dsn, application_name='graffiti-laptop-monitor'):
+def connect_readonly(dsn, application_name='flockform-monitor'):
     """Open a server-enforced read-only connection with bounded statements."""
     settings = conninfo_to_dict(dsn)
     options = settings.get('options', os.environ.get('PGOPTIONS', ''))

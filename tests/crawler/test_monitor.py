@@ -23,7 +23,7 @@ def tasks(**counts):
 
 
 def worker(alive=True, **metrics):
-    return dict(id=str(uuid.uuid4()), hostname='colab-gpu', device='cuda:0', age=3.0 if alive else 400.0,
+    return dict(id=str(uuid.uuid4()), hostname='gpu-host', device='cuda:0', age=3.0 if alive else 400.0,
                 alive=alive, stopped=False, heartbeat_at=NOW, metrics=metrics)
 
 

@@ -92,7 +92,7 @@ def check():
     with connect() as conn:
         row = conn.execute("SELECT to_regclass('crawler.schema_version') AS version").fetchone()
         if not row["version"]:
-            raise RuntimeError("Database is not initialized; run graffiti init (or deployment init service)")
+            raise RuntimeError("Database is not initialized; run flockform-crawl init (or deployment init service)")
         if conn.execute("SELECT max(version) AS v FROM crawler.schema_version").fetchone()["v"] != 1:
             raise SchemaVersionError("Database schema version is incompatible")
 

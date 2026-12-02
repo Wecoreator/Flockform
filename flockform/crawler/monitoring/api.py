@@ -14,7 +14,7 @@ def authorize(authorization: str | None = Header(default=None)):
         raise HTTPException(401,"Management token required")
 
 
-app = FastAPI(title="Graffiti ingestion progress",dependencies=[Depends(authorize)])
+app = FastAPI(title="flockform-crawl progress",dependencies=[Depends(authorize)])
 
 
 @app.get("/health")
@@ -81,7 +81,7 @@ public.mount("/private",app)
 
 @public.get("/",response_class=HTMLResponse)
 def index():
-    return '''<!doctype html><meta charset="utf-8"><title>Graffiti progress</title>
+    return '''<!doctype html><meta charset="utf-8"><title>flockform-crawl progress</title>
 <style>body{font:16px system-ui;background:#16191d;color:#eee;padding:24px}pre{white-space:pre-wrap}input,button{padding:8px}img{max-width:240px;max-height:180px;margin:8px}</style>
 <h1>Mapillary → full Flockform ingestion</h1><input type="password" id="token" placeholder="Management token"><button id="start">Connect</button><p id="message"></p><pre id="status"></pre><p>Partial preview: first 2,000 camera samples, NOT full-area/wall coverage. Green=done/reused; yellow=pending; red=rejected/dead; blue=nearby same-sequence view suppressed; orange=prior result needs review; grey=eligibility/classification gaps. Full paginated GeoJSON includes selection evidence and prior-result references.</p><svg id="map" viewBox="0 0 1000 550" style="width:100%;max-height:550px;background:#222"></svg><div id="crops"></div>
 <script>

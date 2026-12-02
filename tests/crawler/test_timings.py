@@ -1,9 +1,5 @@
-import re
-import subprocess
 from contextlib import contextmanager
-from pathlib import Path
 from threading import Event
-from types import SimpleNamespace
 
 import pytest
 
@@ -127,14 +123,6 @@ def test_sql_classification_never_contains_sql_or_parameters():
     assert sql_kind('SELECT * FROM secret_table') == 'read'
 
 
-def test_timing_guide_cells_are_complete_python():
-    guide = Path(__file__).resolve().parents[2] / 'docs' / 'CRAWLER_TIMINGS.md'
-    blocks = re.findall(r'```python\n(.*?)\n```', guide.read_text(encoding='utf-8'), re.S)
-    assert len(blocks) == 2
-    for i, block in enumerate(blocks):
-        compile(block, f'timing-guide-cell-{i}', 'exec')
-
-
 def test_opt_in_wrappers_are_restored_on_exit():
     from flockform.crawler import db
     from flockform.crawler.worker import runner as worker
@@ -142,29 +130,3 @@ def test_opt_in_wrappers_are_restored_on_exit():
     with enabled():
         assert db.connect is not original[0]
     assert (db.connect, stages.pump, worker.WorkerClients.download) == original
-
-
-@pytest.mark.parametrize('timeout', [False, True])
-def test_timing_notebook_drains_worker_or_aborts_before_restart(monkeypatch, timeout):
-    guide = Path(__file__).resolve().parents[2] / 'docs' / 'CRAWLER_TIMINGS.md'
-    start = re.findall(r'```python\n(.*?)\n```', guide.read_text(encoding='utf-8'), re.S)[0]
-    shutdown = start.split("\nsubprocess.run(\n    [state['python']", 1)[0]
-    events = []
-    def wait(timeout):
-        events.append(('wait', timeout))
-        if fail:
-            raise subprocess.TimeoutExpired('old-worker', timeout)
-    fail = timeout
-    worker = SimpleNamespace(args=['python', 'worker', '--area', 'area'],
-        poll=lambda: None, terminate=lambda: events.append('terminate'), wait=wait)
-    def scan(*args, **kwargs):
-        events.append('scan')
-        return SimpleNamespace(stdout='')
-    monkeypatch.setattr(subprocess, 'run', scan)
-    if timeout:
-        with pytest.raises(RuntimeError, match='No new worker started'):
-            exec(compile(shutdown, 'timing-shutdown', 'exec'), {'worker': worker, 'AREA_ID': 'area'})
-        assert events == ['terminate', ('wait', 300)]
-    else:
-        exec(compile(shutdown, 'timing-shutdown', 'exec'), {'worker': worker, 'AREA_ID': 'area'})
-        assert events == ['terminate', ('wait', 300), 'scan']

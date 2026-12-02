@@ -22,21 +22,18 @@ def _flockform_version():
         return "unknown"
 
 
-def build_provenance(flockform_version, flockform_sha, production_sha):
-    flockform = f"flockform {flockform_version or 'unknown'}" + (f"+{flockform_sha}" if flockform_sha else "")
-    return f"{flockform} / graffiti-production {production_sha or 'unknown'}"
+def build_provenance(flockform_version, flockform_sha):
+    return f"flockform {flockform_version or 'unknown'}" + (f"+{flockform_sha}" if flockform_sha else "")
 
 
 def code_provenance():
-    """``flockform <version>[+<sha>] / graffiti-production <sha|unknown>``; never raises."""
+    """``flockform <version>[+<sha>]``; never raises."""
     try:
         import flockform
         flockform_dir = Path(flockform.__file__).resolve().parent
     except Exception:
         flockform_dir = None
     try:
-        return build_provenance(_flockform_version(),
-                                _git_short_sha(flockform_dir) if flockform_dir else None,
-                                _git_short_sha(Path(__file__).resolve().parent))
+        return build_provenance(_flockform_version(), _git_short_sha(flockform_dir) if flockform_dir else None)
     except Exception:
-        return build_provenance(None, None, None)
+        return build_provenance(None, None)

@@ -42,7 +42,7 @@ services:
   worker:
     <<: *app
     profiles: [workers]
-    command: [run, --area, "${AREA_NAME:-}"]
+    command: [run, --area, "${AREA_NAME:-}", --device, "${WORKER_DEVICE:-cpu}"]
     restart: "on-failure:5"
     depends_on:
       init: {condition: service_completed_successfully}

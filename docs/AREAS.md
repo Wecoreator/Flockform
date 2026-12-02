@@ -44,7 +44,7 @@ was visible. A 20 m pass can still miss occluded graffiti.
 
 ### Worker settings in the shipped areas
 
-The Ring and outer-dense files carry GPU worker defaults: `device: cuda`, one GPU process, 4 CPU
+The Ring and outer-dense files carry GPU worker defaults: `device: cuda` (override with `flockform-crawl run --device cpu`), 4 CPU
 workers, `pipeline_capacity: 6` and up to 16 images in flight, 8 persistence workers (commits are
 latency-bound, not load-bound), `claim_batch: 4`, 300 s leases. Neukoelln uses the smaller
 `cpu_workers: 2`, `pipeline_capacity: 4`. These came from a performance review

@@ -18,6 +18,8 @@ services:
     build:
       args:
         PYTORCH_INDEX: https://download.pytorch.org/whl/cu126
+    # The base file defaults the worker to CPU; GPU hosts run one worker per GPU.
+    command: [run, --area, "${AREA_NAME:-}", --device, "${WORKER_DEVICE:-cuda}"]
     deploy:
       resources:
         reservations:

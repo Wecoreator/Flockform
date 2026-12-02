@@ -41,7 +41,7 @@ workers:
   lease_seconds: 180
   max_attempts: 5
   cpu_threads: 4
-  max_gpu_processes: 4
+  max_gpu_processes: 4  # ignored (one worker per GPU); kept so the area ID stays stable
   max_batch_claim: 8
   gpu_memory_fraction: 0.85
   idle_exit_seconds: 120

@@ -1,10 +1,12 @@
-"""Process supervisor: starts workers per device and restarts or scales them.
+"""Process supervisor: one worker process per device, restarted on crashes.
 
-``run_supervisor`` spawns one ``runner.run`` process per device, watches the
-queue and worker heartbeats in PostgreSQL, restarts crashed workers up to a
-limit, and (only for non-staged workers) adds GPU processes when telemetry
-shows spare memory and idle GPU time. Concurrency is measured, never assumed:
-no unbounded model copies and no promise of 100% utilization.
+``run_supervisor`` spawns exactly one ``runner.run`` process per CUDA device (or a
+single CPU process), watches the queue in PostgreSQL, restarts crashed workers up
+to ``workers.max_attempts`` times and stops once every process task is finished.
+
+Each worker already overlaps downloads, CPU work and persistence with its GPU
+stage (see ``stages.py``), so one model owner per GPU keeps the GPU busy without
+loading duplicate model copies.
 """
 
 import multiprocessing as mp
@@ -15,33 +17,12 @@ from ..config import Config
 from .runner import run
 
 
-def should_scale(metrics, processes, max_processes, memory_fraction) -> bool:
-    """Decide whether to start another GPU process from worker heartbeat metrics."""
-    # Staged workers already overlap CPU/I/O with one GPU model owner. Do not
-    # interpret bursty utilization as permission to replicate all models again.
-    if any(m.get("pipeline_capacity") for m in metrics):
-        return False
-    if not metrics or processes >= max_processes:
-        return False
-    usable = [m for m in metrics if "gpu_utilization" in m and m.get("model_peak_bytes", 0) > 0]
-    if len(usable) < processes or any(time.time() - m.get("oom_at", 0) < 300 for m in metrics):
-        return False
-    first = usable[0]
-    peak_bytes = max(m["model_peak_bytes"] for m in usable)
-    # Leave 50% headroom over the largest observed model peak.
-    memory_ok = first["gpu_free_bytes"] - peak_bytes * 1.5 > first["gpu_total_bytes"] * (1 - memory_fraction)
-    # Ready downloads must exist before interpreting idle GPU time as room for
-    # model replicas. No telemetry means one worker, never guess-and-OOM.
-    return (
-        memory_ok
-        and sum(m.get("prefetched", 0) for m in metrics) >= processes * 2
-        and sum(m["gpu_utilization"] for m in usable) / len(usable) < 70
-    )
+def run_supervisor(area_id, device_override: str | None = None) -> None:
+    """Run workers for a mapped area until its process tasks are all finished.
 
-
-def run_supervisor(area_id) -> None:
-    """Run workers for a mapped area until its process tasks are all finished."""
-    import psutil
+    ``device_override`` (``cpu``, ``cuda`` or ``auto``) replaces the area's saved
+    ``workers.device`` policy for this run only, e.g. to run a CUDA area on a CPU host.
+    """
     import torch
 
     with db.connect() as conn:
@@ -49,13 +30,13 @@ def run_supervisor(area_id) -> None:
         if not row or row["status"] != "ready":
             raise RuntimeError("Complete mapping first")
         config = Config.model_validate(row["config"])
-    cuda = config.workers.device != "cpu" and torch.cuda.is_available()
-    if config.workers.device == "cuda" and not cuda:
+    policy = device_override or config.workers.device
+    cuda = policy != "cpu" and torch.cuda.is_available()
+    if policy == "cuda" and not cuda:
         raise RuntimeError("CUDA requested but unavailable")
     devices = [f"cuda:{i}" for i in range(torch.cuda.device_count())] if cuda else ["cpu"]
     ctx = mp.get_context("spawn")
     processes = {d: [] for d in devices}
-    last_spawn = {d: 0.0 for d in devices}
     failures_seen = set()
     restarts = {d: 0 for d in devices}
     finished = False
@@ -64,7 +45,6 @@ def run_supervisor(area_id) -> None:
         process = ctx.Process(target=run, args=(area_id, None, device))
         process.start()
         processes[device].append(process)
-        last_spawn[device] = time.monotonic()
 
     for device in devices:
         spawn(device)
@@ -72,10 +52,6 @@ def run_supervisor(area_id) -> None:
         while True:
             time.sleep(30)
             with db.connect() as conn:
-                workers = conn.execute(
-                    "SELECT device,metrics FROM crawler.workers WHERE area_id=%s AND heartbeat_at>now()-interval '45 seconds'",
-                    (area_id,),
-                ).fetchall()
                 outstanding = conn.execute(
                     "SELECT count(*) AS n FROM crawler.tasks WHERE area_id=%s AND kind='process' AND status IN ('ready','retry','leased')",
                     (area_id,),
@@ -100,18 +76,6 @@ def run_supervisor(area_id) -> None:
                 if not outstanding:
                     break
                 for device in devices:
-                    spawn(device)
-            for device in devices:
-                alive = [p for p in processes[device] if p.is_alive()]
-                metrics = [r["metrics"] for r in workers if r["device"] == device]
-                if (
-                    device.startswith("cuda")
-                    and time.monotonic() - last_spawn[device] > 60
-                    and psutil.cpu_percent() < 90
-                    and should_scale(
-                        metrics, len(alive), config.workers.max_gpu_processes, config.workers.gpu_memory_fraction
-                    )
-                ):
                     spawn(device)
     except KeyboardInterrupt:
         pass

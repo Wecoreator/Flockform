@@ -23,6 +23,6 @@ processing:
   high_resolution_crops: true
 workers:
   device: cuda
-  max_gpu_processes: 1
+  max_gpu_processes: 1  # ignored (one worker per GPU); kept so the area ID stays stable
   cpu_workers: 2
   pipeline_capacity: 4

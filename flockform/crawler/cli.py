@@ -169,8 +169,11 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Opt in only to ordered photo/mask write pipelines (for A/B testing)",
     )
-    run = commands.add_parser("run", help="Autodetect GPUs and run a bounded adaptive worker supervisor")
+    run = commands.add_parser("run", help="Run one worker per detected GPU (or one CPU worker) until the area is done")
     run.add_argument("--area")
+    run.add_argument(
+        "--device", choices=["cpu", "cuda", "auto"], help="Override the area's saved device policy for this run only"
+    )
     status = commands.add_parser("status", help="Database-derived progress; no local logs needed")
     status.add_argument("--area")
     status.add_argument("--watch", action="store_true")
@@ -258,7 +261,7 @@ def main() -> None:
     elif args.command == "run":
         from .worker.supervisor import run_supervisor
 
-        run_supervisor(area_id(args.area))
+        run_supervisor(area_id(args.area), device_override=args.device)
     elif args.command == "status":
         from .monitoring.progress import display, snapshot
 

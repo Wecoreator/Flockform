@@ -54,7 +54,7 @@ processing:
   original_max_image_pixels: 40000000
 workers:
   device: cuda
-  max_gpu_processes: 1
+  max_gpu_processes: 1  # ignored (one worker per GPU); kept so the area ID stays stable
   download_threads: 8
   cpu_workers: 4 # Hard maximum; adaptive controller starts at 2.
   pipeline_capacity: 6

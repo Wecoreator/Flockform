@@ -3,7 +3,6 @@ from pathlib import Path
 from shapely.geometry import Point
 
 from flockform.crawler.config import load
-from flockform.crawler.worker.supervisor import should_scale
 
 
 def test_ring_profile_is_bounded_valid_inner_city_polygon():
@@ -22,21 +21,3 @@ def test_ring_profile_is_bounded_valid_inner_city_polygon():
     assert config.workers.pipeline_capacity == 6 and config.workers.persistence_workers == 8
     assert config.workers.adaptive.max_persist_backlog == 8 and config.workers.claim_batch == 4
     assert config.workers.max_gpu_processes == 1
-
-
-def test_supervisor_does_not_replicate_staged_gpu_model_owners():
-    assert not should_scale(
-        [
-            dict(
-                pipeline_capacity=4,
-                gpu_utilization=0,
-                prefetched=8,
-                model_peak_bytes=1,
-                gpu_free_bytes=1000,
-                gpu_total_bytes=1000,
-            )
-        ],
-        1,
-        4,
-        0.85,
-    )

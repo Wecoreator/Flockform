@@ -113,3 +113,11 @@ def test_io_options_are_opt_in_and_timings_wrap_them_last(monkeypatch, flags, ex
     monkeypatch.setattr("sys.argv", ["graffiti", "worker", "--area", "test", "--timings", *flags])
     cli.main()
     assert calls == [("io", expected), ("timings", 100), "run", "timings exit", "io exit"]
+
+
+def test_run_accepts_a_device_override_for_cuda_areas_on_cpu_hosts():
+    from flockform.crawler.cli import _build_parser
+
+    args = _build_parser().parse_args(["run", "--area", "berlin-ring", "--device", "cpu"])
+    assert args.command == "run" and args.device == "cpu"
+    assert _build_parser().parse_args(["run"]).device is None

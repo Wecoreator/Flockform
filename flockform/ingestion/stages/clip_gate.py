@@ -21,14 +21,38 @@ def decide_summary(positive, negative, best_negative, config):
         'margin': margin, 'best_negative': best_negative, 'reason': reason}
 
 
+def gate_texts(config):
+    """Text prompts in score-column order: positives, negatives, then hard negatives."""
+    return (POSITIVE_TEXTS + NEGATIVE_TEXTS + tuple(config.additional_negative_texts)
+            + tuple(config.hard_negative_texts))
+
+
+def hard_negative_decision(positive, hard_scores, config):
+    """Best hard negative and whether it beats the best positive by more than the margin."""
+    if not len(config.hard_negative_texts):
+        return None
+    index = int(np.argmax(hard_scores))
+    margin = float(hard_scores[index]) - positive
+    return {'hard_negative': config.hard_negative_texts[index], 'hard_negative_margin': margin,
+            'reject': margin > config.hard_negative_margin}
+
+
 def decide_scores(scores, config):
     decisions = []
     negatives = NEGATIVE_TEXTS + tuple(config.additional_negative_texts)
+    positive_end, negative_end = len(POSITIVE_TEXTS), len(POSITIVE_TEXTS) + len(negatives)
     for row in np.asarray(scores):
-        positive = float(np.max(row[:len(POSITIVE_TEXTS)]))
-        neg_index = int(np.argmax(row[len(POSITIVE_TEXTS):]))
-        negative = float(row[len(POSITIVE_TEXTS) + neg_index])
-        decisions.append(decide_summary(positive, negative, negatives[neg_index], config))
+        positive = float(np.max(row[:positive_end]))
+        neg_index = int(np.argmax(row[positive_end:negative_end]))
+        negative = float(row[positive_end + neg_index])
+        decision = decide_summary(positive, negative, negatives[neg_index], config)
+        hard = hard_negative_decision(positive, row[negative_end:], config)
+        if hard is not None:
+            decision.update(hard_negative=hard['hard_negative'],
+                            hard_negative_margin=hard['hard_negative_margin'])
+            if decision['keep'] and hard['reject']:
+                decision.update(keep=False, reason='hard_negative_object')
+        decisions.append(decision)
     return decisions
 
 
@@ -43,21 +67,20 @@ class AdditionalClipGate:
         return output.pooler_output if hasattr(output, 'pooler_output') else output
 
     @torch.inference_mode()
-    def prepare_text(self):
-        if not self.config.enabled:
-            return
-        if self._text is None:
-            tokens = self.clip.processor(text=list(POSITIVE_TEXTS + NEGATIVE_TEXTS + tuple(self.config.additional_negative_texts)),
-                return_tensors='pt', padding=True).to(self.clip.device)
-            self._text = F.normalize(self.features(self.clip.model.get_text_features(**tokens)), dim=-1)
-
-    @torch.inference_mode()
     def evaluate(self, crops):
         if not self.config.enabled:
             return [{'keep': True, 'reason': 'gate_disabled'} for _ in crops]
         if not crops:
             return []
-        self.prepare_text()
+        return decide_scores(self.scores(crops), self.config)
+
+    @torch.inference_mode()
+    def scores(self, crops):
+        """Cosine similarity of each crop to every prompt, columns in gate_texts() order."""
+        if self._text is None:
+            tokens = self.clip.processor(text=list(gate_texts(self.config)),
+                return_tensors='pt', padding=True).to(self.clip.device)
+            self._text = F.normalize(self.features(self.clip.model.get_text_features(**tokens)), dim=-1)
         image_size = self.clip.model.config.vision_config.image_size
         scores = []
         for start in range(0, len(crops), self.config.batch_size):
@@ -69,4 +92,4 @@ class AdditionalClipGate:
                 do_center_crop=False).to(self.clip.device)
             features = F.normalize(self.features(self.clip.model.get_image_features(**inputs)), dim=-1)
             scores.append((features @ self._text.T).float().cpu().numpy())
-        return decide_scores(np.concatenate(scores), self.config)
+        return np.concatenate(scores)

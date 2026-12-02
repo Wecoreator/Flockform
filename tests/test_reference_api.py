@@ -15,11 +15,16 @@ from flockform.storage.mapillary_storage import MapillaryOriginalStorage
 # The crawler (flockform.crawler)'s DB cache keys are these hashes. ReferencePipeline overrides both devices with
 # its explicit device, so the shipped config must keep producing exactly SHIPPED_VERSION_CUDA0.
 # Never edit these constants to make a test pass: a change invalidates every cached extraction.
-SHIPPED_VERSION_CUDA0 = "08cd305ee7c8be7ac46d962fb3d083be86fc74771472988e7d84d0101dbccf4f"
-# The same identity for an explicit cpu device; this was the shipped default before device "auto".
-SHIPPED_VERSION_CPU = "3cb0dc211f8c6b91ee8db5bb7e6ab9fa314324a78c7f3708cc4c34a6a6d8ea64"
+#
+# Deliberate change: enabling the CLIP gate's hard negatives (clip_gate.hard_negative_texts) in the shipped
+# config moved these from 08cd305e... (cuda:0), 3cb0dc21... (cpu) and 071a5883... (auto). Registered areas keep
+# their frozen YAML and old hashes (tests/crawler/test_flockform_identity.py); the shipped config without the
+# hard negatives still reproduces them exactly.
+SHIPPED_VERSION_CUDA0 = "959dc1c125e6bf7e3095f0beda55af985ecaa7e083b3f6437c8d2549ab32782b"
+# The same identity for an explicit cpu device.
+SHIPPED_VERSION_CPU = "643754d4dde6fd2ddceb94ccfb2a81da703c0f81b3c9a46067f0e55cf8ac90ec"
 # The shipped default (proposals.device "auto") is a new identity by design: it differs only in that value.
-SHIPPED_VERSION_AUTO = "071a5883212b53b036f2dce0d9c5f5789eba41b6f775f28155cd9ad74dd2f938"
+SHIPPED_VERSION_AUTO = "281024d6b3202daad5a6690b2c3e61945013f508c035b0c4290339900ac75177"
 
 
 def shipped():

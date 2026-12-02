@@ -33,6 +33,11 @@ repository root, so it uses whichever `python` is first on your `PATH`; activate
 environment that has `flockform` installed first. You can also run the command directly, or
 use the installed script `flockform-export --out web/public/data`.
 
+If tags were added by areas registered before the CLIP gate's hard negatives existed, first
+run `flockform-crawl regate --apply` (needs the `crawler` extra and write access). It removes
+pedestrians and painted bike-lane symbols from the stored tags; see
+[CRAWLER.md](CRAWLER.md#12-cli-reference).
+
 ### Settings
 
 | Setting | Where | Meaning |

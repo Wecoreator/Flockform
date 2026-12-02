@@ -181,3 +181,9 @@ clip_gate:
   allow_blank_wall_margin_override: true
   additional_negative_texts:
     - a photo of a street or bicycle track
+  # Recognisable non-graffiti objects (pedestrians, painted bike-lane symbols). A hard negative
+  # rejects a crop only if it beats the best graffiti prompt by more than hard_negative_margin.
+  hard_negative_texts:
+    - a photo of a person
+    - a photo of a white bicycle pictogram on asphalt
+  hard_negative_margin: 0.02

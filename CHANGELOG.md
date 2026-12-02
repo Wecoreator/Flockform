@@ -16,6 +16,20 @@ All notable changes to this project are documented here. The format follows
 - `deploy/`: Docker (CPU and GPU Compose files) and generic Linux GPU host deployment
   (`build_bundle.py`, `host_setup.py`).
 - Docs: `docs/CRAWLER.md`, `docs/CRAWLER_DEPLOYMENT.md`, `docs/AREAS.md`, `docs/CRAWLER_TIMINGS.md`.
+- CLIP gate hard negatives (`clip_gate.hard_negative_texts`, `hard_negative_margin`). They reject
+  pedestrians and painted bike-lane symbols that the detector boxed as graffiti, and they are
+  enabled in the shipped config.
+- `flockform-crawl regate`: replays the hard negatives on stored crops and, with `--apply`, marks
+  matching tags unusable without re-crawling.
+
+### Changed
+- The shipped config's `processing_version` changed because the hard negatives are enabled.
+  Registered areas keep their frozen config and identity.
+
+### Fixed
+- Pedestrians and painted bike-lane symbols appearing as tags. On the current data,
+  `flockform-crawl regate --apply` marks 58 such tags unusable (42 pedestrians, plus bike-lane
+  symbols, bikes, scooters and similar) before the next export.
 
 ## [0.1.0] - 2026-12-01
 

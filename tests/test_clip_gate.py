@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("torch")
 
-from flockform.config import BiRefNetStageConfig, load_pipeline_config
+from flockform.config import BiRefNetStageConfig, default_clip_gate_config, load_pipeline_config
 from flockform.ingestion.stages.clip_gate import GateConfig, decide_summary
 from flockform.ingestion.stages.segmentation import BiRefNetCropStage
 from flockform.storage.database import extraction_config, processing_version
@@ -90,6 +90,7 @@ def test_default_config_matches_tested_recipe_and_disable_changes_version(tmp_pa
     cfg, _ = load_pipeline_config(Path(__file__).resolve().parents[1]/'flockform/config.yaml', environment_overrides=False)
     assert cfg.clip_gate.enabled and cfg.clip_gate.allow_blank_wall_margin_override
     assert tuple(cfg.clip_gate.additional_negative_texts) == ('a photo of a street or bicycle track',)
+    assert cfg.clip_gate == replace(default_clip_gate_config(), hard_negative_texts=cfg.clip_gate.hard_negative_texts)
     assert cfg.clip_gate.minimum_similarity == .20 and cfg.clip_gate.minimum_margin == .02
     disabled = replace(cfg, clip_gate=replace(cfg.clip_gate, enabled=False))
     assert processing_version(cfg) != processing_version(disabled)

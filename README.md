@@ -98,8 +98,11 @@ flowchart TB
    not centre-cropped, so wide tags stay intact. Cosine similarity is compared against
    4 positive and 12 negative prompts (bins, railings, signs, vegetation, blank walls and so
    on). A crop passes with a positive score of at least 0.20 and a margin over the best
-   negative of at least 0.02. It is a deliberately conservative gate placed before the
-   expensive model: rejected crops never reach segmentation.
+   negative of at least 0.02. Two hard negatives, "a photo of a person" and "a photo of a white
+   bicycle pictogram on asphalt", reject a crop when they beat the best graffiti prompt by more
+   than 0.02. This removes pedestrians and painted bike-lane symbols, which the detector
+   otherwise picks up. It is a deliberately conservative gate placed before the expensive
+   model: rejected crops never reach segmentation.
 7. **Segmentation with BiRefNet.** BiRefNet gives a foreground probability map, but a single
    pass is not trusted. A cascade runs a fast 512 px pass, then a strict 1024 px pass, then
    fallbacks that re-threshold at 0.45, 0.40, 0.55 and 0.60 and add a 1280 px pass. The first

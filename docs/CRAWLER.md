@@ -436,6 +436,7 @@ variables). Install with `pip install -e ".[crawler]"` (add `monitor` for the TU
 | `flockform-crawl serve` | Dashboard and API. |
 | `flockform-crawl monitor` | Read-only terminal UI. |
 | `flockform-crawl retry --area A` | Requeue dead tasks. |
+| `flockform-crawl regate` | Replay the CLIP gate's hard negatives on stored crops. Dry run unless `--apply`. |
 
 Every command except `init` and `monitor` initialises (verifies) the schema first. `--area`
 accepts an area id or a name; if omitted and the database holds exactly one named area, that
@@ -469,6 +470,24 @@ Ctrl+C is safe: progress is committed and leases expire by themselves.
 **`serve`**: `--host` (default `127.0.0.1`), `--port` (default 8080).
 **`monitor`**: `--area`, `--latest`, `--interval SECONDS` (minimum 5, default 15), `--detail-every N`.
 **`run`**, **`retry`**: `--area` (required for `retry`).
+
+**`regate`** re-scores the stored crop (`crawler.crops`) of every graph-usable tag with
+`clip_gate.hard_negative_texts`, or with the recommended pedestrian and bike-lane-symbol
+prompts if the config lists none. It applies only the hard-negative rule
+([ALGORITHM.md, section 2.3](ALGORITHM.md#23-second-clip-gate)). Stored crops come from the native
+photo, not the contrast-corrected image the gate saw, so replaying the whole gate would reject
+about 1 % of tags at random. It runs on CPU in a few minutes and needs no re-crawl.
+With `--apply` it sets `graph_usable = false` in one transaction and records each change under
+`current_extractions.summary -> 'hard_negative_backfill'`. The module docstring of
+`flockform/crawler/regate.py` has the SQL to revert. Run it before `npm run export` when
+older areas, whose frozen YAML has no hard negatives, have added tags.
+
+| Flag | Meaning |
+| --- | --- |
+| `--apply` | Write the changes (default: dry run). |
+| `--out FILE` | Write the full report, every rejected tag with its prompt and margin, as JSON. |
+| `--limit N` | Score at most N tags. |
+| `--device D` | Torch device for CLIP (`auto`, `cpu`, `cuda:0`, ...). |
 
 ## 13. Environment variables
 

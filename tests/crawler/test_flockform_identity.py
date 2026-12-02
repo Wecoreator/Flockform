@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+import yaml
 
 from flockform import config_path
 from flockform.config import load_pipeline_config
@@ -30,20 +31,51 @@ OLD_VERSION = {
     ("cpu", False): "3cb0dc211f8c6b91ee8db5bb7e6ab9fa314324a78c7f3708cc4c34a6a6d8ea64",
     ("cpu", True): "e53edb57d687dee045d312a6699fa05e20d60d327003017d315aa9026d4e033b",
 }
-YAMLS = {"frozen-legacy-yaml": OLD_YAML, "shipped-flockform-yaml": config_path().read_text(encoding="utf-8")}
+# The shipped config.yaml deliberately left OLD_VERSION when it enabled the CLIP gate's hard
+# negatives (pedestrians, painted bike-lane symbols). Areas keep the YAML they were registered
+# with, so only newly registered areas use these; for photos that already have an older
+# extraction they preserve it (additive "prior-result-incompatible"), so nothing is recomputed.
+# Existing tags were cleaned with `flockform-crawl regate --apply` instead. Changing these values
+# is a deliberate algorithm change, never a way to make the test pass.
+SHIPPED_VERSION = {
+    ("cuda:0", False): "959dc1c125e6bf7e3095f0beda55af985ecaa7e083b3f6437c8d2549ab32782b",
+    ("cuda:0", True): "e8b124c335f906ebf989705c76bbfc1e4110b0e995c9f2d07d8f28d3be76975d",
+    ("cpu", False): "643754d4dde6fd2ddceb94ccfb2a81da703c0f81b3c9a46067f0e55cf8ac90ec",
+    ("cpu", True): "60110d3e2a0f27f5225b9827e498d2de1f8d2731ccf83d3d3f739a630833954a",
+}
+YAMLS = {
+    "frozen-legacy-yaml": (OLD_YAML, OLD_VERSION),
+    "shipped-flockform-yaml": (config_path().read_text(encoding="utf-8"), SHIPPED_VERSION),
+}
 
 
 @pytest.mark.parametrize("yaml_name", YAMLS)
 @pytest.mark.parametrize("device,native", sorted(OLD_VERSION))
-def test_processing_version_matches_the_value_computed_by_the_old_library(yaml_name, device, native):
-    pipeline = ReferencePipeline(
-        YAMLS[yaml_name], device, high_resolution_loader=(lambda image_id: None) if native else None
-    )
+def test_processing_version_matches_the_pinned_value(yaml_name, device, native):
+    text, versions = YAMLS[yaml_name]
+    pipeline = ReferencePipeline(text, device, high_resolution_loader=(lambda image_id: None) if native else None)
     try:
-        assert pipeline.version == OLD_VERSION[(device, native)]
-        assert pipeline.service.processing_version == OLD_VERSION[(device, native)]
+        assert pipeline.version == versions[(device, native)]
+        assert pipeline.service.processing_version == versions[(device, native)]
     finally:
         pipeline.close()
+
+
+def test_shipped_yaml_differs_from_the_old_library_only_by_the_hard_negatives():
+    from flockform.config import RECOMMENDED_HARD_NEGATIVE_TEXTS
+
+    shipped, _ = load_pipeline_config(config_path(), environment_overrides=False)
+    assert shipped.clip_gate.hard_negative_texts == RECOMMENDED_HARD_NEGATIVE_TEXTS
+    raw = yaml.safe_load(config_path().read_text(encoding="utf-8"))
+    del raw["clip_gate"]["hard_negative_texts"], raw["clip_gate"]["hard_negative_margin"]
+    for (device, native), expected in OLD_VERSION.items():
+        pipeline = ReferencePipeline(
+            yaml.safe_dump(raw), device, high_resolution_loader=(lambda image_id: None) if native else None
+        )
+        try:
+            assert pipeline.version == expected
+        finally:
+            pipeline.close()
 
 
 def test_extraction_config_of_the_old_yaml_equals_the_old_library_output():

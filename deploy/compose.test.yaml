@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_DB: graffiti_test
+      POSTGRES_USER: tester
+      POSTGRES_PASSWORD: temporary-test-only
+    tmpfs: ["/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U tester -d graffiti_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  tests:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: tests
+    environment:
+      GRAFFITI_TEST_DATABASE_URL: postgresql://tester:temporary-test-only@postgres/graffiti_test
+    depends_on:
+      postgres: {condition: service_healthy}

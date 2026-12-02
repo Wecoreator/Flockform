@@ -1,0 +1,53 @@
+# PostgreSQL is EXTERNAL and must survive destruction of this VM.
+x-app: &app
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+    args:
+      PYTORCH_INDEX: ${PYTORCH_INDEX:-https://download.pytorch.org/whl/cpu}
+  image: flockform-crawler:local
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: ["/tmp:size=2g,mode=1777"]
+  volumes: ["model_cache:/models"]
+  environment: &env
+    DATABASE_URL: ${DATABASE_URL:?Persistent external PostgreSQL URL required}
+    MAPILLARY_ACCESS_TOKEN: ${MAPILLARY_ACCESS_TOKEN:-}
+    MANAGEMENT_TOKEN: ${MANAGEMENT_TOKEN:-}
+    HF_TOKEN: ${HF_TOKEN:-}
+  stop_grace_period: 120s
+
+services:
+  init:
+    <<: *app
+    command: [init]
+    environment:
+      <<: *env
+      DATABASE_ADMIN_URL: ${DATABASE_ADMIN_URL:-}
+    restart: "no"
+  map:
+    <<: *app
+    profiles: [mapping]
+    command: [map, --config, /config/area.yaml, --max-tasks, "0"]
+    volumes: ["${AREA_CONFIG:-../areas/example.yaml}:/config/area.yaml:ro", "model_cache:/models"]
+    depends_on:
+      init: {condition: service_completed_successfully}
+  worker:
+    <<: *app
+    profiles: [workers]
+    command: [run, --area, "${AREA_NAME:-}"]
+    restart: "on-failure:5"
+    depends_on:
+      init: {condition: service_completed_successfully}
+  dashboard:
+    <<: *app
+    command: [serve, --host, 0.0.0.0, --port, "8080"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      init: {condition: service_completed_successfully}
+
+volumes:
+  model_cache: # Disposable download optimization, never task/result storage.

@@ -2,7 +2,7 @@
 # Hand-drawn WGS84 polygon through approximate Ringbahn station locations.
 # Straight chords are a practical sampling boundary, not an exact railway trace;
 # narrow strips near the railway may be included/excluded. No mapping is started
-# by adding this file. See BERLIN_RING_SELECTION.md for limits and operation.
+# by adding this file. See docs/AREAS.md for limits and operation.
 area:
   name: berlin-ring
   geometry:

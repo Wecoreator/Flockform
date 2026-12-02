@@ -1,0 +1,25 @@
+# NVIDIA Linux, or Windows Docker Desktop with WSL2/NVIDIA support.
+services:
+  init:
+    build:
+      args:
+        PYTORCH_INDEX: https://download.pytorch.org/whl/cu126
+  map:
+    build:
+      args:
+        PYTORCH_INDEX: https://download.pytorch.org/whl/cu126
+  dashboard:
+    build:
+      args:
+        PYTORCH_INDEX: https://download.pytorch.org/whl/cu126
+  worker:
+    build:
+      args:
+        PYTORCH_INDEX: https://download.pytorch.org/whl/cu126
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

@@ -37,6 +37,10 @@ def extraction_config(cfg: PipelineConfig) -> dict:
     stages['clip_gate'] = {**asdict(cfg.clip_gate), 'algorithm': 'whole-crop-cosine-v1',
         'positive_texts': list(POSITIVE_TEXTS),
         'negative_texts': list(NEGATIVE_TEXTS) + list(cfg.clip_gate.additional_negative_texts)}
+    if not cfg.clip_gate.hard_negative_texts:
+        # Without hard negatives the gate behaves exactly as before; keep the identity unchanged.
+        stages['clip_gate'].pop('hard_negative_texts')
+        stages['clip_gate'].pop('hard_negative_margin')
     for key in ("save_probability_npy", "save_probability_png", "save_per_crop_outputs", "device"):
         stages["birefnet"].pop(key, None)
     return {"algorithm_version": EXTRACTION_ALGORITHM_VERSION, "stages": stages}

@@ -40,10 +40,27 @@ class GateConfig:
     batch_size: int = 8
     allow_blank_wall_margin_override: bool = False
     additional_negative_texts: tuple[str, ...] = ()
+    # Hard negatives: recognisable non-graffiti objects. Unlike the negatives above (which only
+    # need to come close to the best positive), a hard negative rejects a crop only when it beats
+    # the best positive by more than hard_negative_margin, so broad prompts such as "a person"
+    # do not cost real tags. Tuned on the stored Berlin crops; see docs/ALGORITHM.md.
+    hard_negative_texts: tuple[str, ...] = ()
+    hard_negative_margin: float = .02
 
     def __post_init__(self):
         if self.batch_size < 1 or not -1 <= self.minimum_similarity <= 1 or not 0 <= self.minimum_margin <= 2:
             raise ValueError('Invalid CLIP gate thresholds/batch size')
+        if not 0 <= self.hard_negative_margin <= 2:
+            raise ValueError('Invalid CLIP gate hard_negative_margin')
+
+
+# Tuned hard negatives (pedestrians, painted bike-lane symbols). Not a default of the gate:
+# adding them changes processing_version, so a config opts in by listing them under
+# clip_gate.hard_negative_texts. `flockform-crawl regate` falls back to them.
+RECOMMENDED_HARD_NEGATIVE_TEXTS = (
+    'a photo of a person',
+    'a photo of a white bicycle pictogram on asphalt',
+)
 
 
 def default_clip_gate_config() -> GateConfig:
@@ -503,8 +520,9 @@ def load_pipeline_config(config_path: Path, *, environment_overrides: bool = Tru
         raise ValueError("Weighted graph component settings require a seam gap in [0, 100], positive length and at least one component")
 
     cfg = PipelineConfig(
-        clip_gate=GateConfig(**{**asdict(default_clip_gate_config()),
-                               **(raw.get('clip_gate', {}) or {})}),
+        clip_gate=GateConfig(**{key: tuple(value) if isinstance(value, list) else value
+                                for key, value in {**asdict(default_clip_gate_config()),
+                                                   **(raw.get('clip_gate', {}) or {})}.items()}),
         runs_root=_resolve_path(base_dir, str(raw.get("runs_root", "../runs"))),
         run_name=raw.get("run_name"),
         debug=bool(raw.get("debug", False)),

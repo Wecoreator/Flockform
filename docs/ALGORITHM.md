@@ -143,6 +143,37 @@ graffiti", the margin test is waived, but the 0.20 positive floor still applies.
 rejected here never reach BiRefNet. The gate is deliberately conservative; it can miss
 graffiti on signs or utility boxes.
 
+**Hard negatives.** GroundingDINO, prompted with "graffiti", also boxes pedestrians and
+the white bicycle symbols painted on bike lanes. BiRefNet segments both cleanly, and their
+masks pass every shape gate, so they used to reach the site. In one 50-tag sample in central
+Berlin, 8 were people and 4 were bike-lane symbols. `clip_gate.hard_negative_texts` lists
+prompts for such objects ("a photo of a person", "a photo of a white bicycle pictogram on
+asphalt"). They are scored with the other prompts but follow a stricter rule:
+
+```
+reject if max cosine over hard negatives - positive > hard_negative_margin (0.02)
+```
+
+They are kept apart from the ordinary negatives on purpose. Those only need to come within
+0.02 *below* the positive to reject a crop, and a prompt as broad as "a person" would then
+cost real tags. The rule was tuned on the stored crops of all 3,669 exported tags plus 419
+hand-labelled masks:
+
+| Hard negatives (margin 0.02) | People caught | Bike symbols caught | Real tags lost | Export rejected |
+| --- | --- | --- | --- | --- |
+| "a photo of a person" | 11 / 12 | 0 / 11 | 0 / 328 | 42 (all correct) |
+| + "a photo of a white bicycle pictogram on asphalt" | 11 / 12 | 4 / 11 | 2 / 328 | 58 (54 correct) |
+
+Adding the same prompts as ordinary negatives was much worse: 3–7 % of real tags lost for
+the same catch. Classifying the normalized silhouettes with CLIP, without colour, caught
+only about half the people at 1 % tags lost. Bike-lane symbols remain hard. CLIP ViT-B/32
+puts them close to white tags painted on the ground, so at this margin it catches roughly
+a third of them. A person standing in front of large lettering is kept.
+
+Existing data can be cleaned without re-crawling: `flockform-crawl regate` replays the
+hard-negative rule on the crops stored in `crawler.crops` (see
+[CRAWLER.md](CRAWLER.md#12-cli-reference)).
+
 ### 2.4 Segmentation with BiRefNet
 
 `flockform/ingestion/stages/segmentation.py`, `flockform/ingestion/stages/birefnet.py` (`ZhengPeng7/BiRefNet`). BiRefNet
@@ -601,6 +632,8 @@ Caveats:
   stencils, murals, painted lettering or shop signs. In a small trial on fresh photos the
   second CLIP gate kept 14 of 18 clearly visible graffiti crops and rejected 26 of 26
   clear negatives. That is a small sample, not a validated recall figure.
+- The hard negatives remove most pedestrians but only about a third of painted bike-lane
+  symbols, and they reject a few white or coloured tags painted on the ground.
 - The solid-object and dense-blob gates reject legitimate dense or filled graffiti.
 - EXIF orientation is not applied. A portrait photo stored with an orientation flag can be
   analysed sideways, which weakens detection.

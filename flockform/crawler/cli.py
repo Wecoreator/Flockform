@@ -188,6 +188,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     retry = commands.add_parser("retry", help="Explicitly requeue dead tasks after correcting the cause")
     retry.add_argument("--area", required=True)
+    regate = commands.add_parser(
+        "regate",
+        help="Replay the CLIP gate's hard negatives on stored crops; dry run unless --apply",
+    )
+    regate.add_argument("--apply", action="store_true", help="Mark matching tags as not graph-usable")
+    regate.add_argument("--limit", type=int, default=0, help="Score at most this many tags (0 = all)")
+    regate.add_argument("--device", default="auto", help="Torch device for CLIP (auto, cpu, cuda:0, ...)")
+    regate.add_argument("--out", help="Write the full report (every rejected tag) to this JSON file")
     return parser
 
 
@@ -283,6 +291,14 @@ def main() -> None:
                 (area_id(args.area),),
             )
             print(f"Requeued {result.rowcount} tasks")
+    elif args.command == "regate":
+        from .regate import run as regate
+
+        report = regate(apply=args.apply, limit=args.limit or None, device=args.device, out=args.out)
+        summary = {k: v for k, v in report.items() if k != "rejections"}
+        print(json.dumps(summary, indent=2))
+        if not args.apply:
+            print("Dry run: nothing changed. Re-run with --apply to mark these tags unusable.")
 
 
 if __name__ == "__main__":

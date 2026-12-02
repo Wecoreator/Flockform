@@ -49,6 +49,7 @@ For each image, the pipeline runs these stages in order (modules are in
 2. **Proposals** (`proposals`): GroundingDINO tiny proposes text-prompted boxes; a first CLIP
    check and the box selection (`boxid`) keep at most four boxes.
 3. **Second CLIP gate** (`clip_gate`): the crops that would go to BiRefNet are checked again.
+   Hard negatives (`hard_negative_texts`) reject pedestrians and painted bike-lane symbols.
 4. **Segmentation** (`segmentation`, `birefnet`): BiRefNet produces a mask per crop through a
    cascade of resolutions and thresholds; a candidate must pass the stability checks.
 5. **Cleanup** (`cleanup`) and **normalization** (`normalization`): blob and hole cleanup, then

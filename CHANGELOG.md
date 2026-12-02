@@ -27,8 +27,9 @@ All notable changes to this project are documented here. The format follows
   Registered areas keep their frozen config and identity.
 
 ### Fixed
-- 58 non-graffiti tags (42 pedestrians, plus bike-lane symbols, bikes, scooters and similar)
-  were removed from the site data.
+- Pedestrians and painted bike-lane symbols appearing as tags. On the current data,
+  `flockform-crawl regate --apply` marks 58 such tags unusable (42 pedestrians, plus bike-lane
+  symbols, bikes, scooters and similar) before the next export.
 
 ## [0.1.0] - 2026-12-01
 

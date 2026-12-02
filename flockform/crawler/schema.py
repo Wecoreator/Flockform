@@ -1,4 +1,4 @@
-SQL = '''
+SQL = """
 CREATE SCHEMA IF NOT EXISTS crawler;
 CREATE TABLE IF NOT EXISTS crawler.schema_version(version integer PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS crawler.areas (
@@ -53,4 +53,4 @@ CREATE TABLE IF NOT EXISTS crawler.events (
 CREATE TABLE IF NOT EXISTS crawler.rate_limits (
  key text PRIMARY KEY, next_request timestamptz NOT NULL DEFAULT now());
 INSERT INTO crawler.schema_version VALUES (1) ON CONFLICT DO NOTHING;
-'''
+"""

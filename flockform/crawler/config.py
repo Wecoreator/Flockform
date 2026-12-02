@@ -133,6 +133,8 @@ class Workers(Strict):
     lease_seconds: int = Field(180, ge=30, le=3600)
     max_attempts: int = Field(5, ge=1, le=20)
     cpu_threads: int = Field(4, ge=1, le=64)
+    # Ignored: the supervisor always runs one worker per GPU. The key stays because
+    # area IDs hash the full config, and removing it would orphan already-mapped areas.
     max_gpu_processes: int = Field(4, ge=1, le=8)
     max_batch_claim: int = Field(8, ge=1, le=64)
     # Tasks leased per claim transaction (one round trip set for N tasks).

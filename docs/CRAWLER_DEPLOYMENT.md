@@ -93,9 +93,10 @@ $env:AREA_NAME = "berlin-ring"
 docker compose -f deploy/compose.yaml --profile workers up -d worker
 ```
 
-On a machine without a GPU, `run` uses a CPU worker only if the area allows it. `areas/berlin-ring.yaml`
-sets `device: cuda` and would stop with "CUDA requested but unavailable"; use an area with
-`device: auto` or `cpu` (`areas/example.yaml`), or override the device for one process:
+The CPU compose file starts the worker with `run --device cpu`, so areas whose saved policy is
+`device: cuda` (Ring, outer-dense, Neukoelln) also run on a machine without a GPU. Set
+`WORKER_DEVICE=auto` or `cuda` to change that; the GPU overlay defaults to `cuda`. For a short
+test of a single worker process:
 
 ```bash
 docker compose -f deploy/compose.yaml --profile workers run --rm worker worker --area berlin-ring --device cpu --limit 10
@@ -144,7 +145,7 @@ docker compose -f deploy/compose.yaml -f deploy/compose.gpu.yaml up -d dashboard
 docker compose -f deploy/compose.yaml -f deploy/compose.gpu.yaml logs -f worker
 ```
 
-The supervisor in the container starts one worker per GPU it can see. To use only some GPUs, set
+The supervisor in the container starts exactly one worker per GPU it can see (`--device cuda`, or `WORKER_DEVICE`). To use only some GPUs, set
 `NVIDIA_VISIBLE_DEVICES` or `CUDA_VISIBLE_DEVICES` for the service, or change `count: all` in
 `deploy/compose.gpu.yaml`. To use another CUDA version, set `PYTORCH_INDEX` in `.env` and
 rebuild (it must match a torch version pinned in `deploy/constraints.txt`).

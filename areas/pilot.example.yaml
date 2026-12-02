@@ -8,4 +8,4 @@ mapping:
   sample_spacing_m: 20
 workers:
   device: auto
-  max_gpu_processes: 2
+  max_gpu_processes: 2  # ignored (one worker per GPU); kept so the area ID stays stable

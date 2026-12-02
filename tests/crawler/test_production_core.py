@@ -10,7 +10,6 @@ from flockform.crawler.config import Config
 from flockform.crawler.discovery.mapillary import BboxQueryTooLarge, bbox_query_too_large, rate_limited
 from flockform.crawler.discovery.mapping import cells, discovery_children, next_cursor, select_route_samples
 from flockform.crawler.worker.quality import check
-from flockform.crawler.worker.supervisor import should_scale
 
 
 def cfg():
@@ -196,19 +195,3 @@ def test_quality_rejects_blur_and_exposure_without_claiming_wall_rectification()
     assert not check(encoded(image.filter(ImageFilter.GaussianBlur(10))), cfg().processing)["accepted"]
     assert "extreme-exposure" in check(encoded(Image.new("RGB", (512, 512), "white")), cfg().processing)["reasons"]
     assert check(encoded(image), cfg().processing)["perspective_status"] == "unmeasured"
-
-
-def test_gpu_scaling_requires_ready_work_headroom_and_real_telemetry():
-    metrics = {
-        "gpu_utilization": 30,
-        "gpu_free_bytes": 12_000,
-        "gpu_total_bytes": 16_000,
-        "model_peak_bytes": 2_000,
-        "prefetched": 4,
-    }
-    assert should_scale([metrics], 1, 4, 0.85)
-    assert not should_scale([dict(metrics, prefetched=0)], 1, 4, 0.85)
-    assert not should_scale([dict(metrics, gpu_free_bytes=1000)], 1, 4, 0.85)
-    assert not should_scale([], 1, 4, 0.85)
-    assert not should_scale([metrics], 4, 4, 0.85)
-    assert not should_scale([dict(metrics, gpu_utilization=95)], 1, 4, 0.85)

@@ -295,10 +295,12 @@ start method. Every 30 seconds it:
   per device (queued tasks are untouched);
 - restarts workers if all of them exited while work remains.
 
-`should_scale` could add replicas on a GPU that has memory to spare, up to
-`workers.max_gpu_processes`, but it refuses whenever workers report the staged pipeline
-(`pipeline_capacity`), which they always do now. In practice you get one worker per GPU. To use
-a second machine, run another supervisor or worker there with the same `DATABASE_URL`.
+There is always exactly one worker per GPU. A worker already overlaps downloads, CPU stages
+and persistence with its GPU stage, so a second model copy on the same GPU would only cost
+memory. `workers.max_gpu_processes` is ignored; it stays in the config schema only because area
+IDs hash the full config. `flockform-crawl run --device cpu|cuda|auto` overrides the area's saved
+`workers.device` for one run, for example to work through a `device: cuda` area on a CPU host.
+To use a second machine, run another supervisor or worker there with the same `DATABASE_URL`.
 
 Select GPUs with `CUDA_VISIBLE_DEVICES`. Do not run two supervisors on the same GPU.
 
@@ -429,7 +431,7 @@ variables). Install with `pip install -e ".[crawler]"` (add `monitor` for the TU
 | `flockform-crawl init` | Create or verify PostGIS and the Flockform and `crawler` schemas. Uses `DATABASE_ADMIN_URL` if set. |
 | `flockform-crawl map` | Map an area. One of `--config FILE` (register or resume) or `--area ID` (resume). |
 | `flockform-crawl worker` | One persistent worker on one device. |
-| `flockform-crawl run` | Supervisor: one worker per GPU until the queue is empty. |
+| `flockform-crawl run` | Supervisor: one worker per GPU until the queue is empty. `--device` overrides the saved device policy. |
 | `flockform-crawl status` | Progress from the database. |
 | `flockform-crawl serve` | Dashboard and API. |
 | `flockform-crawl monitor` | Read-only terminal UI. |

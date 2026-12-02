@@ -18,7 +18,7 @@ from functools import wraps
 from threading import Lock
 from unittest.mock import patch
 
-_stage = ContextVar('timing_stage', default=None)
+_stage = ContextVar("timing_stage", default=None)
 
 
 class Timings:
@@ -95,40 +95,40 @@ class Timings:
             self.window_completed = 0
             self.window_started = now
         lines = [
-            f'\n[TIMINGS] {summary["completed"]} acknowledged tasks; '
-            f'window {summary["window_completed"]} tasks / {summary["window_seconds"]:.1f}s',
-            f'{"Operation":<43} {"calls":>6} {"avg ms":>10} {"p95 ms":>10} {"total s":>10}',
+            f"\n[TIMINGS] {summary['completed']} acknowledged tasks; "
+            f"window {summary['window_completed']} tasks / {summary['window_seconds']:.1f}s",
+            f"{'Operation':<43} {'calls':>6} {'avg ms':>10} {'p95 ms':>10} {'total s':>10}",
         ]
         for name, row in rows.items():
             lines.append(
-                f'{name:<43} {row["calls"]:>6} {row["avg_ms"]:>10.2f} {row["p95_ms"]:>10.2f} {row["total_s"]:>10.2f}'
+                f"{name:<43} {row['calls']:>6} {row['avg_ms']:>10.2f} {row['p95_ms']:>10.2f} {row['total_s']:>10.2f}"
             )
         lines.append(
-            'Nested/parallel timings overlap: do not sum rows. GPU rows are host wall time, not CUDA-event time.'
+            "Nested/parallel timings overlap: do not sum rows. GPU rows are host wall time, not CUDA-event time."
         )
-        lines.append('With write pipelines, SQL execute rows may be enqueue time; compare full persistence spans.')
-        lines.append('p95 uses up to the last 4096 calls per row in this window. Failed calls are included.\n')
-        self.output('\n'.join(lines), flush=True)
+        lines.append("With write pipelines, SQL execute rows may be enqueue time; compare full persistence spans.")
+        lines.append("p95 uses up to the last 4096 calls per row in this window. Failed calls are included.\n")
+        self.output("\n".join(lines), flush=True)
 
 
 def sql_kind(query) -> str:
     """Coarsely classify SQL (read, write, lock, ...) without recording its text."""
     if isinstance(query, bytes):
-        query = query.decode('utf-8', errors='replace')
+        query = query.decode("utf-8", errors="replace")
     if not isinstance(query, str):
-        return 'other'
+        return "other"
     text = query.strip().upper()
-    if 'PG_ADVISORY' in text or 'FOR UPDATE' in text or 'FOR SHARE' in text:
-        return 'lock_roundtrip'
-    if text.startswith('SELECT'):
-        return 'read'
-    if text.startswith(('INSERT', 'UPDATE', 'DELETE', 'WITH')):
-        if 'CRAWLER.CROPS' in text:
-            return 'crop_write'
-        if 'GRAFFITI_TAGS' in text:
-            return 'mask_write'
-        return 'write'
-    return 'other'
+    if "PG_ADVISORY" in text or "FOR UPDATE" in text or "FOR SHARE" in text:
+        return "lock_roundtrip"
+    if text.startswith("SELECT"):
+        return "read"
+    if text.startswith(("INSERT", "UPDATE", "DELETE", "WITH")):
+        if "CRAWLER.CROPS" in text:
+            return "crop_write"
+        if "GRAFFITI_TAGS" in text:
+            return "mask_write"
+        return "write"
+    return "other"
 
 
 class TimedCursor:
@@ -146,7 +146,7 @@ class TimedCursor:
         if phase is None:
             self.raw.execute(query, *args, **kwargs)
         else:
-            with self.timings.span(f'sql.{phase}.{sql_kind(query)}'):
+            with self.timings.span(f"sql.{phase}.{sql_kind(query)}"):
                 self.raw.execute(query, *args, **kwargs)
         return self
 
@@ -172,7 +172,7 @@ class TimedConnection:
         phase = _stage.get()
         if phase is None:
             return self.raw.execute(query, *args, **kwargs)
-        with self.timings.span(f'sql.{phase}.{sql_kind(query)}'):
+        with self.timings.span(f"sql.{phase}.{sql_kind(query)}"):
             return self.raw.execute(query, *args, **kwargs)
 
     def cursor(self, *args, **kwargs):
@@ -187,17 +187,17 @@ class TimedConnection:
                 yield value
             return
         # Preserve psycopg's actual commit/savepoint/rollback and suppression semantics.
-        with self.timings.span(f'sql.{phase}.transaction_begin'):
+        with self.timings.span(f"sql.{phase}.transaction_begin"):
             value = tx.__enter__()
         try:
             yield value
         except BaseException:
-            with self.timings.span(f'sql.{phase}.rollback_or_release'):
+            with self.timings.span(f"sql.{phase}.rollback_or_release"):
                 suppressed = tx.__exit__(*sys.exc_info())
             if not suppressed:
                 raise
         else:
-            with self.timings.span(f'sql.{phase}.commit_or_release'):
+            with self.timings.span(f"sql.{phase}.commit_or_release"):
                 tx.__exit__(None, None, None)
 
     def __enter__(self):
@@ -223,37 +223,37 @@ def enabled(every=100):
     original_download = worker.WorkerClients.download
 
     def connect(*args, **kwargs):
-        with timings.span('db.connect'):
+        with timings.span("db.connect"):
             raw = original_connect(*args, **kwargs)
         return TimedConnection(raw, timings)
 
     def download(self, image_id, resolution, max_bytes):
-        label = 'original' if resolution == 'original' else 'thumbnail'
-        with timings.span(f'download.{label}'):
+        label = "original" if resolution == "original" else "thumbnail"
+        with timings.span(f"download.{label}"):
             return original_download(self, image_id, resolution, max_bytes)
 
     def pump(next_job, **kwargs):
         ready = {}  # steps -> (next stage, time it became ready)
         admitted = {}  # steps -> time it was claimed
         original_advance = stages.advance
-        original_metrics = kwargs.get('metrics', lambda value: None)
+        original_metrics = kwargs.get("metrics", lambda value: None)
 
         def claim():
-            with timings.span('task.claim'):
+            with timings.span("task.claim"):
                 steps = next_job()
             if steps is not None:
                 now = timings.clock()
-                ready[steps] = ('start', now)
+                ready[steps] = ("start", now)
                 admitted[steps] = now
             return steps
 
         def advance(steps):
             phase, queued = ready.pop(steps)
             now = timings.clock()
-            timings.record(f'queue.{phase}', now - queued)
+            timings.record(f"queue.{phase}", now - queued)
             token = _stage.set(phase)
             try:
-                with timings.span(f'stage.{phase}'):
+                with timings.span(f"stage.{phase}"):
                     following, done, value = original_advance(steps)
             except BaseException:
                 admitted.pop(steps, None)
@@ -262,7 +262,7 @@ def enabled(every=100):
                 _stage.reset(token)
             now = timings.clock()
             if done:
-                timings.record('photo.admitted_to_release', now - admitted.pop(steps))
+                timings.record("photo.admitted_to_release", now - admitted.pop(steps))
                 if value:
                     timings.finished()
             else:
@@ -271,33 +271,33 @@ def enabled(every=100):
 
         def metrics(value):
             if timings.latest is not None:
-                value['timings'] = timings.latest
+                value["timings"] = timings.latest
             original_metrics(value)
 
-        kwargs['metrics'] = metrics
+        kwargs["metrics"] = metrics
         try:
-            with patch.object(stages, 'advance', advance):
+            with patch.object(stages, "advance", advance):
                 return original_pump(claim, **kwargs)
         finally:
             ready.clear()
             admitted.clear()
 
     with ExitStack() as stack:
-        stack.enter_context(patch.object(db, 'connect', connect))
-        stack.enter_context(patch.object(stages, 'pump', pump))
-        stack.enter_context(patch.object(worker.WorkerClients, 'download', download))
+        stack.enter_context(patch.object(db, "connect", connect))
+        stack.enter_context(patch.object(stages, "pump", pump))
+        stack.enter_context(patch.object(worker.WorkerClients, "download", download))
         for owner, attribute, label in (
-            (worker, 'quality_check', 'input.decode_quality'),
-            (worker, 'commit', 'persist.total'),
-            (ExtractionStore, 'ensure_photo', 'persist.photo_registration'),
-            (ExtractionStore, 'save', 'persist.mask_save'),
-            (dedup, 'features', 'persist.duplicate_features'),
-            (dedup, 'register', 'persist.duplicate_review'),
-            (dedup, 'verify', 'persist.duplicate_compare'),
+            (worker, "quality_check", "input.decode_quality"),
+            (worker, "commit", "persist.total"),
+            (ExtractionStore, "ensure_photo", "persist.photo_registration"),
+            (ExtractionStore, "save", "persist.mask_save"),
+            (dedup, "features", "persist.duplicate_features"),
+            (dedup, "register", "persist.duplicate_review"),
+            (dedup, "verify", "persist.duplicate_compare"),
         ):
             stack.enter_context(patch.object(owner, attribute, timings.wrap(getattr(owner, attribute), label)))
         print(
-            f'Timing mode enabled: summaries every {every} acknowledged tasks and on exit; no CUDA synchronization added.',
+            f"Timing mode enabled: summaries every {every} acknowledged tasks and on exit; no CUDA synchronization added.",
             flush=True,
         )
         try:

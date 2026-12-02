@@ -24,7 +24,7 @@ def allocate_budget(total: int, weights: list[float]) -> list[int]:
         return []
     weight_sum = sum(weights)
     if weight_sum <= 0:
-        raise ValueError('Budget allocation requires positive total area')
+        raise ValueError("Budget allocation requires positive total area")
     amounts = [total * w / weight_sum for w in weights]
     result = [math.floor(v) for v in amounts]
     # Hand the leftover units to the entries with the largest fractional remainders.
@@ -52,26 +52,26 @@ def select_views(records: list[dict], config, limit: int) -> list[dict]:
     slots = defaultdict(list)
     for record in records:
         cell = (
-            math.floor(record['lon'] * metres_per_degree_lon / spacing),
-            math.floor(record['lat'] * METRES_PER_DEGREE / spacing),
+            math.floor(record["lon"] * metres_per_degree_lon / spacing),
+            math.floor(record["lat"] * METRES_PER_DEGREE / spacing),
         )
-        heading = record.get('heading')
+        heading = record.get("heading")
         if not _is_finite_number(heading):
             continue
         slots[(cell, int((heading % 360) // 90))].append(record)
     cells = defaultdict(list)
     window = config.mapping.prefer_latest_days * MILLISECONDS_PER_DAY
     for (cell, direction), rows in slots.items():
-        newest = max(r['captured_ms'] for r in rows)
-        rows = [r for r in rows if newest - r['captured_ms'] <= window]
-        rows.sort(key=lambda r: (-r['quality'], -r['captured_ms'], r['image_id']))
+        newest = max(r["captured_ms"] for r in rows)
+        rows = [r for r in rows if newest - r["captured_ms"] <= window]
+        rows.sort(key=lambda r: (-r["quality"], -r["captured_ms"], r["image_id"]))
         unique = {}
         for row in rows:
-            unique.setdefault(row['image_id'], row)
+            unique.setdefault(row["image_id"], row)
         best = list(unique.values())[: config.mapping.candidates_per_view]
         cells[cell].append((direction, best))
     for cell, views in cells.items():
-        views.sort(key=lambda item: (-item[1][0]['quality'], -item[1][0]['captured_ms'], item[0]))
+        views.sort(key=lambda item: (-item[1][0]["quality"], -item[1][0]["captured_ms"], item[0]))
         # After the best view, prefer the most different direction (quadrants wrap around: 0 and 3 are adjacent).
         chosen = views[:1]
         while len(chosen) < min(config.mapping.max_views_per_cell, len(views)):
@@ -81,7 +81,7 @@ def select_views(records: list[dict], config, limit: int) -> list[dict]:
                     rest,
                     key=lambda v: (
                         min(min(abs(v[0] - p[0]), 4 - abs(v[0] - p[0])) for p in chosen),
-                        v[1][0]['quality'],
+                        v[1][0]["quality"],
                     ),
                 )
             )
@@ -100,9 +100,9 @@ def select_views(records: list[dict], config, limit: int) -> list[dict]:
                 if view >= len(views) or alternative >= len(views[view][1]):
                     continue
                 record = views[view][1][alternative]
-                if record['image_id'] not in seen:
+                if record["image_id"] not in seen:
                     selected.append(record)
-                    seen.add(record['image_id'])
+                    seen.add(record["image_id"])
                     if len(selected) == limit:
                         return selected
     return selected
@@ -110,11 +110,11 @@ def select_views(records: list[dict], config, limit: int) -> list[dict]:
 
 def verified_walking(raw: dict, config) -> bool:
     """Unknown, non-walking, low quality, old and low-resolution views never qualify."""
-    if raw.get('on_foot') is not True or raw.get('is_pano') is not False:
+    if raw.get("on_foot") is not True or raw.get("is_pano") is not False:
         return False
-    quality = raw.get('quality_score')
-    width = raw.get('width')
-    captured = raw.get('captured_at')
+    quality = raw.get("quality_score")
+    width = raw.get("width")
+    captured = raw.get("captured_at")
     if not _is_finite_number(quality) or quality < config.mapping.minimum_quality:
         return False
     if not _is_finite_number(width) or width < config.mapping.minimum_image_width:

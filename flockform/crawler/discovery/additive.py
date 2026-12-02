@@ -15,9 +15,9 @@ def normalized(config: dict) -> dict:
     value = deepcopy(config)
     # Device placement is not a different graffiti extraction policy. The
     # shared cache's processing_version remains untouched (and device-specific).
-    stages = value.get('stages', value)
-    for stage in ('proposals', 'birefnet'):
-        stages.get(stage, {}).pop('device', None)
+    stages = value.get("stages", value)
+    for stage in ("proposals", "birefnet"):
+        stages.get(stage, {}).pop("device", None)
     return value
 
 
@@ -30,7 +30,7 @@ def extraction_identity(avg_yaml: str, native: bool) -> dict:
     from flockform.ingestion import ReferencePipeline
     from flockform.storage.database import extraction_config
 
-    pipeline = ReferencePipeline(avg_yaml, 'cpu', high_resolution_loader=(lambda image_id: None) if native else None)
+    pipeline = ReferencePipeline(avg_yaml, "cpu", high_resolution_loader=(lambda image_id: None) if native else None)
     try:
         return normalized(extraction_config(pipeline.service.cfg))
     finally:
@@ -63,20 +63,20 @@ def history(conn, image_ids) -> dict:
         ORDER BY image_id,priority,completed_at DESC,task_id DESC""",
         (image_ids, image_ids),
     ).fetchall()
-    return {row['image_id']: row for row in rows}
+    return {row["image_id"]: row for row in rows}
 
 
 def decision(previous: dict | None, identity: dict, processing) -> str:
     """Classify an image as ``new``, ``previously-processed`` or ``prior-result-incompatible``."""
     if previous is None:
-        return 'new'
+        return "new"
     if (
-        previous['current_version'] is not None
-        and previous['current_version'].strip() == previous['processing_version'].strip()
-        and normalized(previous['extraction_config']) == identity
-        and previous['processing'] == processing.model_dump(mode='json')
+        previous["current_version"] is not None
+        and previous["current_version"].strip() == previous["processing_version"].strip()
+        and normalized(previous["extraction_config"]) == identity
+        and previous["processing"] == processing.model_dump(mode="json")
     ):
-        return 'previously-processed'
+        return "previously-processed"
     # The shared extraction store replaces masks per photo. Do not silently
     # replace old results to produce another processing version by default.
-    return 'prior-result-incompatible'
+    return "prior-result-incompatible"

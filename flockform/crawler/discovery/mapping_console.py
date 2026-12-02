@@ -15,13 +15,13 @@ class MappingConsole:
         self.console = Console()
         self.progress = Progress(
             SpinnerColumn(),
-            TextColumn('{task.description}'),
+            TextColumn("{task.description}"),
             BarColumn(),
             TaskProgressColumn(),
             TimeElapsedColumn(),
             console=self.console,
         )
-        self.task = self.progress.add_task('Starting mapping', total=None)
+        self.task = self.progress.add_task("Starting mapping", total=None)
 
     def __enter__(self):
         self.progress.start()
@@ -43,10 +43,10 @@ class MappingConsole:
             WHERE area_id=%s AND kind='map' GROUP BY status""",
             (area_id,),
         ).fetchall()
-        counts = {r['status']: r['n'] for r in rows}
+        counts = {r["status"]: r["n"] for r in rows}
         total = sum(counts.values())
-        done = counts.get('done', 0)
-        sources = conn.execute('SELECT count(*) AS n FROM crawler.sources WHERE area_id=%s', (area_id,)).fetchone()['n']
+        done = counts.get("done", 0)
+        sources = conn.execute("SELECT count(*) AS n FROM crawler.sources WHERE area_id=%s", (area_id,)).fetchone()["n"]
         budget = conn.execute(
             """SELECT
             COALESCE(sum((payload->>'metadata_offset')::bigint) FILTER (WHERE kind='map'),0) AS checked,
@@ -58,18 +58,18 @@ class MappingConsole:
             (area_id,),
         ).fetchone()
         self.progress.update(self.task, total=total, completed=done)
-        label = 'verified walking images' if budget.get('metadata_cap') else 'unique images'
+        label = "verified walking images" if budget.get("metadata_cap") else "unique images"
         self.notify(
-            f'Cells {done:,}/{total:,} | {label} {sources:,} | '
-            f'retry {counts.get("retry", 0):,} | failed {counts.get("dead", 0):,} | leased {counts.get("leased", 0):,}'
+            f"Cells {done:,}/{total:,} | {label} {sources:,} | "
+            f"retry {counts.get('retry', 0):,} | failed {counts.get('dead', 0):,} | leased {counts.get('leased', 0):,}"
         )
-        if budget.get('metadata_cap'):
+        if budget.get("metadata_cap"):
             self.notify(
-                f'Metadata checked {budget["checked"]:,}/{budget["metadata_cap"]:,} maximum | '
-                f'GPU queued {budget["gpu_queued"]:,}/{budget["gpu_cap"]:,} maximum | budgeted selection, not exhaustive coverage'
+                f"Metadata checked {budget['checked']:,}/{budget['metadata_cap']:,} maximum | "
+                f"GPU queued {budget['gpu_queued']:,}/{budget['gpu_cap']:,} maximum | budgeted selection, not exhaustive coverage"
             )
-        elif budget.get('coverage_cells'):
+        elif budget.get("coverage_cells"):
             self.notify(
-                f'Metadata checked {budget["checked"]:,} | new inference queued {budget["gpu_queued"]:,}'
-                ' | NO photo budgets | single sampling pass; camera coverage, not wall visibility'
+                f"Metadata checked {budget['checked']:,} | new inference queued {budget['gpu_queued']:,}"
+                " | NO photo budgets | single sampling pass; camera coverage, not wall visibility"
             )

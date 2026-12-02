@@ -5,10 +5,8 @@
 # torch wheel index chosen through PYTORCH_INDEX (CPU or CUDA). torch and torchvision are
 # pinned without a local version label, so both the cpu and cuXXX wheels satisfy them.
 #
-# Regenerate from a uv lock of the same dependency set (Linux resolution) with:
-#   uv export --frozen --no-hashes --no-annotate --no-header --no-emit-project --no-dev #       --directory <project with uv.lock> > deploy/constraints.txt
-# then delete the "-e" line, flockform/project entries and the nvidia-*, cuda-*, triton lines
-# (keep nvidia-ml-py), and re-add this header.
+# To regenerate after a dependency change, see "Regenerating constraints" in
+# docs/CRAWLER_DEPLOYMENT.md.
 annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.15.1

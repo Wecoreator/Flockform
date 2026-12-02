@@ -19,7 +19,7 @@ from shapely.geometry.base import BaseGeometry
 class Strict(BaseModel):
     """Base model that rejects unknown keys, so typos in the YAML fail loudly."""
 
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra="forbid")
 
 
 class Area(Strict):
@@ -29,23 +29,23 @@ class Area(Strict):
     bbox: tuple[float, float, float, float] | None = None
     geometry: dict | None = None
 
-    @model_validator(mode='after')
+    @model_validator(mode="after")
     def valid(self):
         if (self.bbox is None) == (self.geometry is None):
-            raise ValueError('Specify exactly one area bbox or GeoJSON geometry')
+            raise ValueError("Specify exactly one area bbox or GeoJSON geometry")
         if self.bbox is not None:
             w, s, e, n = self.bbox
             if not all(math.isfinite(v) for v in self.bbox) or not (-180 <= w < e <= 180 and -85 <= s < n <= 85):
-                raise ValueError('Invalid bbox order or bounds')
+                raise ValueError("Invalid bbox order or bounds")
         geom = self.polygon()
         w, s, e, n = geom.bounds
         if (
             not geom.is_valid
             or geom.is_empty
-            or geom.geom_type not in {'Polygon', 'MultiPolygon'}
+            or geom.geom_type not in {"Polygon", "MultiPolygon"}
             or not (-180 <= w < e <= 180 and -85 <= s < n <= 85)
         ):
-            raise ValueError('Area must be a valid WGS84 polygon/bbox without dateline wrapping')
+            raise ValueError("Area must be a valid WGS84 polygon/bbox without dateline wrapping")
         return self
 
     def polygon(self) -> BaseGeometry:
@@ -56,7 +56,7 @@ class Area(Strict):
 class Mapping(Strict):
     """Discovery settings: which Mapillary images are kept and how the area is split into cells."""
 
-    selection_mode: Literal['coverage', 'budgeted'] = 'coverage'
+    selection_mode: Literal["coverage", "budgeted"] = "coverage"
     additive: bool = True
     include_roads: bool = False
     cell_degrees: float = Field(0.008, gt=0, le=0.009)
@@ -69,7 +69,7 @@ class Mapping(Strict):
     minimum_capture_year: int = Field(2022, ge=2000, le=2100)
     max_pages_per_cell: int = Field(20, ge=1, le=1000)
     request_interval_seconds: float = Field(0.2, ge=0.05, le=60)
-    road_query_url: str = 'https://overpass-api.de/api/interpreter'
+    road_query_url: str = "https://overpass-api.de/api/interpreter"
     max_metadata_images: int | None = Field(None, ge=1, le=1_000_000)
     max_gpu_images: int | None = Field(None, ge=1, le=100_000)
     max_views_per_cell: int = Field(2, ge=1, le=4)
@@ -89,11 +89,11 @@ class Processing(Strict):
     max_image_bytes: int = Field(32 * 1024**2, ge=1024, le=256 * 1024**2)
     max_image_pixels: int = Field(40_000_000, ge=1000, le=100_000_000)
 
-    @model_validator(mode='after')
+    @model_validator(mode="after")
     def valid(self):
         if self.resolution not in {512, 1024, 2048}:
             raise ValueError(
-                'Detector analysis resolution must be 512, 1024 or 2048; high_resolution_crops controls native crop sources'
+                "Detector analysis resolution must be 512, 1024 or 2048; high_resolution_crops controls native crop sources"
             )
         return self
 
@@ -113,17 +113,17 @@ class Adaptive(Strict):
     max_persist_backlog: int = Field(4, ge=1, le=32)
     max_cpu_backlog: int = Field(4, ge=1, le=32)
 
-    @model_validator(mode='after')
+    @model_validator(mode="after")
     def valid(self):
         if self.min_inflight > self.max_inflight:
-            raise ValueError('min_inflight must not exceed max_inflight')
+            raise ValueError("min_inflight must not exceed max_inflight")
         return self
 
 
 class Workers(Strict):
     """Worker runtime settings: threads, queues, leases and device policy."""
 
-    device: str = 'auto'
+    device: str = "auto"
     download_threads: int = Field(8, ge=1, le=64)
     prefetch: int = Field(4, ge=1, le=32)
     cpu_workers: int = Field(2, ge=1, le=16)
@@ -139,16 +139,16 @@ class Workers(Strict):
     claim_batch: int = Field(4, ge=1, le=32)
     # Model precision on CUDA only ('fp16' = autocast). CPU always runs fp32.
     # Treated like `device`: not part of additive-reuse identity.
-    precision: str = 'fp32'
+    precision: str = "fp32"
     gpu_memory_fraction: float = Field(0.85, gt=0.1, le=0.95)
     idle_exit_seconds: int = Field(120, ge=10, le=86400)
 
-    @model_validator(mode='after')
+    @model_validator(mode="after")
     def valid(self):
-        if self.device not in {'auto', 'cpu', 'cuda'}:
-            raise ValueError('device must be auto, cpu or cuda')
-        if self.precision not in {'fp32', 'fp16'}:
-            raise ValueError('precision must be fp32 or fp16')
+        if self.device not in {"auto", "cpu", "cuda"}:
+            raise ValueError("device must be auto, cpu or cuda")
+        if self.precision not in {"fp32", "fp16"}:
+            raise ValueError("precision must be fp32 or fp16")
         return self
 
 
@@ -162,9 +162,9 @@ class Config(Strict):
 
     def digest(self) -> str:
         """Stable SHA-256 of the configuration, independent of key order."""
-        return hashlib.sha256(json.dumps(self.model_dump(mode='json'), sort_keys=True).encode()).hexdigest()
+        return hashlib.sha256(json.dumps(self.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
 
 
 def load(path: str | Path) -> Config:
     """Read and validate a YAML configuration file."""
-    return Config.model_validate(yaml.safe_load(Path(path).read_text(encoding='utf-8')))
+    return Config.model_validate(yaml.safe_load(Path(path).read_text(encoding="utf-8")))

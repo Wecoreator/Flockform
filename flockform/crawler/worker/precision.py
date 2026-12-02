@@ -22,7 +22,7 @@ def _to_fp32(value):
         return value.float() if value.is_floating_point() else value
     if isinstance(value, (list, tuple)):
         items = [_to_fp32(v) for v in value]
-        if hasattr(value, '_fields'):  # namedtuple
+        if hasattr(value, "_fields"):  # namedtuple
             return type(value)(*items)
         return type(value)(items)
     if isinstance(value, dict):
@@ -33,11 +33,11 @@ def _to_fp32(value):
     return value
 
 
-def autocast_forward(module, device_type: str = 'cuda'):
+def autocast_forward(module, device_type: str = "cuda"):
     """Run module.forward under fp16 autocast and return fp32 outputs."""
     import torch
 
-    if getattr(module.forward, '_graffiti_fp16', False):
+    if getattr(module.forward, "_graffiti_fp16", False):
         return module
     original = module.forward
 
@@ -56,28 +56,28 @@ def autocast_forward(module, device_type: str = 'cuda'):
 def models(service) -> dict:
     """The two models to wrap for fp16, from an initialized ingestion service."""
     found = {}
-    proposals = getattr(service, 'proposal_stage', None)
-    impl = getattr(proposals, '_impl', None)
-    if getattr(impl, 'model', None) is not None:
-        found['grounding_dino'] = impl.model
-    segmentation = getattr(service, 'segmentation_stage', None)
-    segmenter = getattr(segmentation, 'segmenter', None)
-    if getattr(segmenter, 'model', None) is not None:
-        found['birefnet'] = segmenter.model
+    proposals = getattr(service, "proposal_stage", None)
+    impl = getattr(proposals, "_impl", None)
+    if getattr(impl, "model", None) is not None:
+        found["grounding_dino"] = impl.model
+    segmentation = getattr(service, "segmentation_stage", None)
+    segmenter = getattr(segmentation, "segmenter", None)
+    if getattr(segmenter, "model", None) is not None:
+        found["birefnet"] = segmenter.model
     return found
 
 
 def apply(service, precision: str, device) -> str:
     """Enable the requested precision. Returns what is actually in effect."""
-    if precision == 'fp32':
-        return 'fp32'
-    if not str(device).startswith('cuda'):
-        logging.warning('precision=%s requested on %s; running fp32 (fp16 is CUDA only)', precision, device)
-        return 'fp32'
+    if precision == "fp32":
+        return "fp32"
+    if not str(device).startswith("cuda"):
+        logging.warning("precision=%s requested on %s; running fp32 (fp16 is CUDA only)", precision, device)
+        return "fp32"
     wrapped = models(service)
-    if set(wrapped) != {'grounding_dino', 'birefnet'}:
-        raise RuntimeError(f'fp16 needs both Grounding DINO and BiRefNet; found {sorted(wrapped)}')
+    if set(wrapped) != {"grounding_dino", "birefnet"}:
+        raise RuntimeError(f"fp16 needs both Grounding DINO and BiRefNet; found {sorted(wrapped)}")
     for module in wrapped.values():
         autocast_forward(module)
-    logging.info('fp16 autocast enabled for %s (outputs cast to fp32)', ', '.join(sorted(wrapped)))
-    return 'fp16'
+    logging.info("fp16 autocast enabled for %s (outputs cast to fp32)", ", ".join(sorted(wrapped)))
+    return "fp16"

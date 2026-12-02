@@ -29,33 +29,33 @@ def sequence_routes(sources, config):
     by_sequence = defaultdict(list)
     for row in sources:
         # Missing sequence/heading evidence must not cause a view to disappear.
-        by_sequence[row.get('sequence_id') or 'image:' + row['image_id']].append(row)
+        by_sequence[row.get("sequence_id") or "image:" + row["image_id"]].append(row)
     chosen, samples = [], []
     for sequence, rows in sorted(by_sequence.items()):
         # Kept images bucketed into spacing-sized grid cells, so only neighbouring cells are searched.
         kept_by_cell = defaultdict(list)
         leg, previous_xy = 0, None
-        for row in sorted(rows, key=lambda r: (r['captured_at'], r['image_id'])):
-            lon, lat = row['metadata']['geometry']['coordinates']
+        for row in sorted(rows, key=lambda r: (r["captured_at"], r["image_id"])):
+            lon, lat = row["metadata"]["geometry"]["coordinates"]
             xy = lon * metres_per_degree_lon, lat * METRES_PER_DEGREE
-            heading = row['metadata'].get('compass_angle')
+            heading = row["metadata"].get("compass_angle")
             heading_known = isinstance(heading, (float, int)) and math.isfinite(heading)
             cell = math.floor(xy[0] / spacing), math.floor(xy[1] / spacing)
             redundant = heading_known and _has_nearby_similar_view(kept_by_cell, cell, xy, heading, config)
-            state = 'same-sequence-nearby-view' if redundant else 'pending'
-            if heading_known and row.get('sequence_id'):
-                evidence = 'position/heading approximation; not wall visibility'
+            state = "same-sequence-nearby-view" if redundant else "pending"
+            if heading_known and row.get("sequence_id"):
+                evidence = "position/heading approximation; not wall visibility"
             else:
-                evidence = 'uncertain sequence/heading retained; not wall visibility'
+                evidence = "uncertain sequence/heading retained; not wall visibility"
             samples.append(
                 dict(
-                    id=key(['coverage', row['image_id']]),
+                    id=key(["coverage", row["image_id"]]),
                     longitude=lon,
                     latitude=lat,
-                    image_id=row['image_id'],
-                    street='Mapillary camera positions',
+                    image_id=row["image_id"],
+                    street="Mapillary camera positions",
                     state=state,
-                    sequence_id=row.get('sequence_id'),
+                    sequence_id=row.get("sequence_id"),
                     heading=heading,
                     evidence=evidence,
                 )

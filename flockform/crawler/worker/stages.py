@@ -22,8 +22,8 @@ from collections import deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import nullcontext
 
-GPU_STAGES = {'setup', 'detect', 'segment'}
-IO_STAGES = {'start', 'download', 'lookup', 'source', 'persist'}
+GPU_STAGES = {"setup", "detect", "segment"}
+IO_STAGES = {"start", "download", "lookup", "source", "persist"}
 
 
 def advance(steps):
@@ -62,21 +62,21 @@ def pump(
     started = last_work = time.monotonic()
     next_claim = 0.0  # back off briefly after an empty claim
     totals = {}  # stage -> cumulative seconds
-    waiting_lanes = {lane: deque() for lane in ('cpu', 'io', 'persist')}
+    waiting_lanes = {lane: deque() for lane in ("cpu", "io", "persist")}
     sample_start = started
     starved_seconds = 0.0  # time the GPU had nothing to do while work was upstream
-    cpu = ThreadPoolExecutor(max_workers=cpu_threads, thread_name_prefix='image-cpu')
-    io = ThreadPoolExecutor(max_workers=io_threads, thread_name_prefix='image-io')
-    persistence = ThreadPoolExecutor(max_workers=persistence_threads, thread_name_prefix='image-persist')
+    cpu = ThreadPoolExecutor(max_workers=cpu_threads, thread_name_prefix="image-cpu")
+    io = ThreadPoolExecutor(max_workers=io_threads, thread_name_prefix="image-io")
+    persistence = ThreadPoolExecutor(max_workers=persistence_threads, thread_name_prefix="image-persist")
     # A single thread claims tasks so the DB round trip never blocks the GPU owner.
-    control = ThreadPoolExecutor(max_workers=1, thread_name_prefix='queue-control')
+    control = ThreadPoolExecutor(max_workers=1, thread_name_prefix="queue-control")
 
     def schedule(steps, stage):
         """Queue ``steps`` for the lane that runs ``stage``."""
         if stage in GPU_STAGES:
             gpu_ready.append((steps, stage))
         else:
-            lane = 'persist' if stage == 'persist' else 'io' if stage in IO_STAGES else 'cpu'
+            lane = "persist" if stage == "persist" else "io" if stage in IO_STAGES else "cpu"
             waiting_lanes[lane].append((steps, stage))
 
     def queues():
@@ -90,10 +90,10 @@ def pump(
         return dict(
             counts,
             gpu=len(gpu_ready),
-            upstream=sum(s not in {'finish', 'persist'} for s in stages),
-            cpu_waiting=len(waiting_lanes['cpu']),
-            io_waiting=len(waiting_lanes['io']),
-            persist_waiting=len(waiting_lanes['persist']),
+            upstream=sum(s not in {"finish", "persist"} for s in stages),
+            cpu_waiting=len(waiting_lanes["cpu"]),
+            io_waiting=len(waiting_lanes["io"]),
+            persist_waiting=len(waiting_lanes["persist"]),
         )
 
     def dispatch():
@@ -103,7 +103,7 @@ def pump(
             io=controller.io_limit if controller else io_threads,
             persist=controller.persist_limit if controller else persistence_threads,
         )
-        pools = (('cpu', cpu), ('io', io), ('persist', persistence))
+        pools = (("cpu", cpu), ("io", io), ("persist", persistence))
         for lane, pool in pools:
             running = sum(tag == lane for _, _, tag in futures.values())
             while waiting_lanes[lane] and running < limits[lane]:
@@ -141,7 +141,7 @@ def pump(
                 claim = None
                 if steps is not None:
                     active.add(steps)
-                    schedule(steps, 'start')
+                    schedule(steps, "start")
                     last_work = time.monotonic()
                 else:
                     next_claim = time.monotonic() + 0.5
@@ -164,11 +164,11 @@ def pump(
             dispatch()
             limits = controller.snapshot() if controller else dict(pipeline_capacity=capacity)
             if controller:
-                limits['admission_paused'] = not controller.admit(pressure)
+                limits["admission_paused"] = not controller.admit(pressure)
             metrics(
                 dict(
                     pending=len(active),
-                    prefetched=sum(s == 'segment' for _, s in gpu_ready),
+                    prefetched=sum(s == "segment" for _, s in gpu_ready),
                     gpu_ready=len(gpu_ready),
                     cpu_io_pending=sum(pressure[k] for k in waiting_lanes),
                     stage_queues=pressure,
@@ -180,7 +180,7 @@ def pump(
             if gpu_ready:
                 # Finish native crops already in memory before admitting more
                 # detector results, while still allowing source I/O to overlap.
-                item = next((x for x in gpu_ready if x[1] == 'segment'), gpu_ready[0])
+                item = next((x for x in gpu_ready if x[1] == "segment"), gpu_ready[0])
                 gpu_ready.remove(item)
                 steps, stage = item
                 with gpu_context():
@@ -197,7 +197,7 @@ def pump(
                 wait(waiting, timeout=0.05, return_when=FIRST_COMPLETED)
             else:
                 stop.wait(0.05)
-            if pressure['upstream'] and not gpu_ready:
+            if pressure["upstream"] and not gpu_ready:
                 starved_seconds += time.monotonic() - wait_started
         return dict(
             completed=completed,
@@ -226,6 +226,6 @@ def pump(
                 steps.close()
             except Exception as error:
                 cleanup_error = cleanup_error or error
-                logging.exception('Unable to fully release an interrupted image')
+                logging.exception("Unable to fully release an interrupted image")
         if cleanup_error is not None and not already_failing:
             raise cleanup_error

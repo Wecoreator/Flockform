@@ -36,7 +36,7 @@ def reserve_slot(conn, key: str, interval: float) -> float:
     original limiter.
     """
     row = conn.execute(RESERVE_SLOT, (key, interval, interval, interval)).fetchone()
-    return float(row['wait'])
+    return float(row["wait"])
 
 
 def idle_autocommit(conn) -> bool:
@@ -58,8 +58,8 @@ def enabled(*, rate_limit: bool = True, pipeline_writes: bool = True):
 
     if pipeline_writes and not capabilities.has_pipeline():
         raise RuntimeError(
-            'This libpq does not support pipeline mode. '
-            'Use only --optimize-rate-limit or update the environment explicitly.'
+            "This libpq does not support pipeline mode. "
+            "Use only --optimize-rate-limit or update the environment explicitly."
         )
     original_rate_limit = mapillary.Client.rate_limit
     original_factory = ExtractionStore.from_connection.__func__
@@ -81,7 +81,7 @@ def enabled(*, rate_limit: bool = True, pipeline_writes: bool = True):
     def pipelined(function):
         @wraps(function)
         def call(self, *args, **kwargs):
-            conn = getattr(self, '_production_pipeline_connection', None)
+            conn = getattr(self, "_production_pipeline_connection", None)
             # Production commit already owns its fenced outer transaction.
             # Do not create implicit transactions or alter standalone ExtractionStore callers.
             if conn is None or conn.info.transaction_status != TransactionStatus.INTRANS:
@@ -94,27 +94,27 @@ def enabled(*, rate_limit: bool = True, pipeline_writes: bool = True):
         return call
 
     def pump(next_job, **kwargs):
-        previous = kwargs.get('metrics', lambda value: None)
+        previous = kwargs.get("metrics", lambda value: None)
 
         def metrics(value):
-            value['io_optimizations'] = dict(rate_limit=rate_limit, pipeline_writes=pipeline_writes)
+            value["io_optimizations"] = dict(rate_limit=rate_limit, pipeline_writes=pipeline_writes)
             previous(value)
 
-        kwargs['metrics'] = metrics
+        kwargs["metrics"] = metrics
         return original_pump(next_job, **kwargs)
 
     with ExitStack() as stack:
-        stack.enter_context(patch.object(stages, 'pump', pump))
+        stack.enter_context(patch.object(stages, "pump", pump))
         if rate_limit:
-            stack.enter_context(patch.object(mapillary.Client, 'rate_limit', rate_limit_call))
+            stack.enter_context(patch.object(mapillary.Client, "rate_limit", rate_limit_call))
         if pipeline_writes:
-            stack.enter_context(patch.object(ExtractionStore, 'from_connection', classmethod(from_connection)))
-            for name in ('ensure_photo', 'save'):
+            stack.enter_context(patch.object(ExtractionStore, "from_connection", classmethod(from_connection)))
+            for name in ("ensure_photo", "save"):
                 stack.enter_context(patch.object(ExtractionStore, name, pipelined(getattr(ExtractionStore, name))))
         print(
-            f'I/O optimizations enabled: rate-limit upsert={rate_limit}, '
-            f'ordered persistence pipelines={pipeline_writes}. '
-            'Fencing, locks, durable commits and extraction settings unchanged.',
+            f"I/O optimizations enabled: rate-limit upsert={rate_limit}, "
+            f"ordered persistence pipelines={pipeline_writes}. "
+            "Fencing, locks, durable commits and extraction settings unchanged.",
             flush=True,
         )
         yield

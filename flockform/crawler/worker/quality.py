@@ -18,11 +18,11 @@ def check(data: bytes, config) -> dict:
     """
     with Image.open(BytesIO(data)) as image:
         if image.width * image.height > config.max_image_pixels:
-            return {'accepted': False, 'reasons': ['pixel-budget']}
+            return {"accepted": False, "reasons": ["pixel-budget"]}
         image.verify()
     with Image.open(BytesIO(data)) as image:
         # Keep raw pixels and EXIF orientation as stored; never silently rotate pixels.
-        rgb = image.convert('RGB')
+        rgb = image.convert("RGB")
         width, height = rgb.size
         rgb.thumbnail((512, 512), Image.Resampling.LANCZOS)
         gray = cv2.cvtColor(np.asarray(rgb), cv2.COLOR_RGB2GRAY)
@@ -31,19 +31,19 @@ def check(data: bytes, config) -> dict:
     light = float((gray > 245).mean())
     reasons = []
     if min(width, height) < 256:
-        reasons.append('insufficient-resolution')
+        reasons.append("insufficient-resolution")
     if sharpness < config.min_sharpness:
-        reasons.append('blur-or-insufficient-texture')
+        reasons.append("blur-or-insufficient-texture")
     if max(dark, light) > config.max_exposure_fraction:
-        reasons.append('extreme-exposure')
+        reasons.append("extreme-exposure")
     return {
-        'accepted': not reasons,
-        'reasons': reasons,
-        'sharpness_512': sharpness,
-        'dark_fraction': dark,
-        'light_fraction': light,
-        'width': width,
-        'height': height,
-        'perspective_status': 'unmeasured',
-        'exif_orientation_applied': False,
+        "accepted": not reasons,
+        "reasons": reasons,
+        "sharpness_512": sharpness,
+        "dark_fraction": dark,
+        "light_fraction": light,
+        "width": width,
+        "height": height,
+        "perspective_status": "unmeasured",
+        "exif_orientation_applied": False,
     }

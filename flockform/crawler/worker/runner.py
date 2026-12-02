@@ -49,7 +49,7 @@ INSERT_RUN = """INSERT INTO crawler.runs(task_id,image_id,photo_id,source_sha256
 RETRY_LATER = """UPDATE crawler.tasks SET status='retry',attempts=greatest(0,attempts-1),
     available_at=now()+interval '10 seconds',lease_token=NULL,worker_id=NULL,lease_until=NULL
     WHERE id=%s AND lease_token=%s"""
-TRY_SOURCE_LOCK = 'SELECT pg_try_advisory_lock(hashtextextended(%s,42)) AS locked'
+TRY_SOURCE_LOCK = "SELECT pg_try_advisory_lock(hashtextextended(%s,42)) AS locked"
 
 
 # ---- telemetry and heartbeats -------------------------------------------------
@@ -57,31 +57,31 @@ TRY_SOURCE_LOCK = 'SELECT pg_try_advisory_lock(hashtextextended(%s,42)) AS locke
 
 def gpu_metrics(device: str) -> dict:
     """GPU utilisation and memory for the heartbeat; ``{}`` on CPU, flagged if NVML fails."""
-    if not device.startswith('cuda'):
+    if not device.startswith("cuda"):
         return {}
     try:
         import pynvml
         import torch
 
         pynvml.nvmlInit()
-        index = int(device.split(':')[1]) if ':' in device else 0
-        gpu_uuid = getattr(torch.cuda.get_device_properties(device), 'uuid', None)
+        index = int(device.split(":")[1]) if ":" in device else 0
+        gpu_uuid = getattr(torch.cuda.get_device_properties(device), "uuid", None)
         if gpu_uuid:
             handle = pynvml.nvmlDeviceGetHandleByUUID(str(gpu_uuid))
-        elif os.getenv('CUDA_VISIBLE_DEVICES'):
-            return {'gpu_telemetry_unavailable': True}
+        elif os.getenv("CUDA_VISIBLE_DEVICES"):
+            return {"gpu_telemetry_unavailable": True}
         else:
             handle = pynvml.nvmlDeviceGetHandleByIndex(index)
         memory = pynvml.nvmlDeviceGetMemoryInfo(handle)
         return {
-            'gpu_utilization': pynvml.nvmlDeviceGetUtilizationRates(handle).gpu,
-            'gpu_free_bytes': memory.free,
-            'gpu_total_bytes': memory.total,
-            'model_peak_bytes': torch.cuda.max_memory_allocated(),
-            'gpu_index': index,
+            "gpu_utilization": pynvml.nvmlDeviceGetUtilizationRates(handle).gpu,
+            "gpu_free_bytes": memory.free,
+            "gpu_total_bytes": memory.total,
+            "model_peak_bytes": torch.cuda.max_memory_allocated(),
+            "gpu_index": index,
         }
     except Exception:
-        return {'gpu_telemetry_unavailable': True}
+        return {"gpu_telemetry_unavailable": True}
 
 
 class Heartbeats:
@@ -118,7 +118,7 @@ class Heartbeats:
                     for task in tasks:
                         if not db.heartbeat(conn, task, self.seconds):
                             with self.lock:
-                                self.lost.add(task['id'])
+                                self.lost.add(task["id"])
                     conn.execute(
                         """INSERT INTO crawler.workers(id,area_id,hostname,device,metrics)
                         VALUES (%s,%s,%s,%s,%s) ON CONFLICT(id) DO UPDATE SET heartbeat_at=now(),metrics=excluded.metrics""",
@@ -137,7 +137,7 @@ class Heartbeats:
                         with self.lock:
                             metrics = dict(self.metrics, stopped=True)
                         conn.execute(
-                            'UPDATE crawler.workers SET heartbeat_at=now(),metrics=%s WHERE id=%s',
+                            "UPDATE crawler.workers SET heartbeat_at=now(),metrics=%s WHERE id=%s",
                             (Jsonb(metrics), self.id),
                         )
                 except Exception:
@@ -147,11 +147,11 @@ class Heartbeats:
 
     def add(self, task):
         with self.lock:
-            self.tasks[task['id']] = task
+            self.tasks[task["id"]] = task
 
     def remove(self, task):
         with self.lock:
-            self.tasks.pop(task['id'], None)
+            self.tasks.pop(task["id"], None)
 
     def close(self):
         self.stop.set()
@@ -185,11 +185,11 @@ class WorkerClients:
         Best effort: on any failure downloads fall back to a per-image Graph
         lookup. Returns the number of URLs resolved.
         """
-        fields = [f'thumb_{r}_url' for r in resolutions]
+        fields = [f"thumb_{r}_url" for r in resolutions]
         try:
             found = self._get().image_urls(image_ids, fields)
         except Exception as error:
-            logging.warning('Batched URL lookup failed (%s); using per-image lookups', type(error).__name__)
+            logging.warning("Batched URL lookup failed (%s); using per-image lookups", type(error).__name__)
             with self.lock:
                 self.throttles += int(isinstance(error, RateLimited))
             return 0
@@ -206,7 +206,7 @@ class WorkerClients:
             entry = self.urls.get(str(image_id))
             if entry is None or time.monotonic() - entry[0] > self.URL_TTL_SECONDS:
                 return None
-            return entry[1].get(f'thumb_{resolution}_url')
+            return entry[1].get(f"thumb_{resolution}_url")
 
     def health(self) -> dict:
         """Cumulative error/throttle counts, read by the adaptive controller."""
@@ -224,7 +224,7 @@ class WorkerClients:
 
     def _get(self) -> Client:
         """This thread's client, created (or replaced if its connection died) on demand."""
-        client = getattr(self.local, 'client', None)
+        client = getattr(self.local, "client", None)
         if client is not None and (client.conn.closed or client.conn.broken):
             self._discard(client)
             client = None
@@ -276,7 +276,7 @@ def download(task, source, config, clients=None):
     clients = clients or WorkerClients(config.mapping.request_interval_seconds)
     try:
         data = clients.download(
-            task['payload']['image_id'], config.processing.resolution, config.processing.max_image_bytes
+            task["payload"]["image_id"], config.processing.resolution, config.processing.max_image_bytes
         )
     finally:
         if owned:
@@ -300,47 +300,47 @@ def _commit_classic(conn, task, source, data, quality, result, resolution, *, pr
     from . import dedup
 
     digest = hashlib.sha256(data).hexdigest()
-    masks = None if result['cache_hit'] else {mask.index: mask.normalized for mask in result['masks']}
+    masks = None if result["cache_hit"] else {mask.index: mask.normalized for mask in result["masks"]}
     # Fresh inference already supplied the PNGs. Avoid a read-back and do CPU
     # feature extraction before acquiring the fenced completion/photo locks.
     features = {index: dedup.features(png) for index, png in masks.items()} if masks is not None else None
     with db.completion(conn, task):
         store = ExtractionStore.from_connection(conn)
         store.register_original_backend(
-            'mapillary', MapillaryOriginalStorage(source['image_id'], resolution), use_for_uploads=True
+            "mapillary", MapillaryOriginalStorage(source["image_id"], resolution), use_for_uploads=True
         )
-        name = Path('mapillary') / (source['image_id'] + f'@{resolution}.jpg')
-        coords = source['metadata']['geometry']['coordinates']
-        captured = source['captured_at']
-        overrides = {'latitude': coords[1], 'longitude': coords[0]}
+        name = Path("mapillary") / (source["image_id"] + f"@{resolution}.jpg")
+        coords = source["metadata"]["geometry"]["coordinates"]
+        captured = source["captured_at"]
+        overrides = {"latitude": coords[1], "longitude": coords[0]}
         if captured:
             overrides.update(
-                captured_at_local=captured.astimezone(UTC).replace(tzinfo=None), capture_utc_offset='+00:00'
+                captured_at_local=captured.astimezone(UTC).replace(tzinfo=None), capture_utc_offset="+00:00"
             )
         photo_id = store.ensure_photo(name, data, metadata_overrides=overrides)
         if preserve_existing:
             # Serialize against ordinary ExtractionStore writers too. Identical
             # bytes under another Mapillary ID must not replace existing masks.
-            conn.execute('SELECT id FROM graffiti_photos WHERE id=%s FOR UPDATE', (photo_id,))
+            conn.execute("SELECT id FROM graffiti_photos WHERE id=%s FOR UPDATE", (photo_id,))
             existing = conn.execute(
                 """SELECT processing_version,summary FROM current_extractions
                 WHERE photo_id=%s FOR SHARE""",
                 (photo_id,),
             ).fetchone()
             if existing is not None:
-                compatible = existing['processing_version'].strip() == result['version'] and existing['summary'].get(
-                    'geometry', {}
-                ).get('analysis_size') == result['summary'].get('geometry', {}).get('analysis_size')
+                compatible = existing["processing_version"].strip() == result["version"] and existing["summary"].get(
+                    "geometry", {}
+                ).get("analysis_size") == result["summary"].get("geometry", {}).get("analysis_size")
                 if compatible:
                     conn.execute(
                         INSERT_RUN,
                         (
-                            task['id'],
-                            source['image_id'],
+                            task["id"],
+                            source["image_id"],
                             photo_id,
                             digest,
-                            result['version'],
-                            Jsonb(existing['summary']),
+                            result["version"],
+                            Jsonb(existing["summary"]),
                             Jsonb(quality),
                         ),
                     )
@@ -348,60 +348,60 @@ def _commit_classic(conn, task, source, data, quality, result, resolution, *, pr
                     conn,
                     task,
                     {
-                        'photo_id': photo_id,
-                        'additive': 'reused-identical-source' if compatible else 'prior-result-incompatible',
+                        "photo_id": photo_id,
+                        "additive": "reused-identical-source" if compatible else "prior-result-incompatible",
                     },
-                    state='done' if compatible else 'rejected',
+                    state="done" if compatible else "rejected",
                 )
                 return
-        if result['cache_hit'] and 'native_cache' in result['summary']:
+        if result["cache_hit"] and "native_cache" in result["summary"]:
             # Pin the exact extraction until the fenced commit finishes. A
             # concurrent replacement must not mix cached crops with new masks.
             current = conn.execute(
                 """SELECT summary FROM current_extractions
                 WHERE photo_id=%s AND processing_version=%s FOR SHARE""",
-                (photo_id, result['version']),
+                (photo_id, result["version"]),
             ).fetchone()
-            if current is None or current['summary'] != result['summary']:
-                raise RuntimeError('Cached native extraction changed; retry with fresh lookup')
-        if not result['cache_hit']:
+            if current is None or current["summary"] != result["summary"]:
+                raise RuntimeError("Cached native extraction changed; retry with fresh lookup")
+        if not result["cache_hit"]:
             store.save(
                 digest,
-                result['version'],
+                result["version"],
                 name,
                 data,
-                result['summary'],
-                result['masks'],
-                result['config'],
+                result["summary"],
+                result["masks"],
+                result["config"],
                 photo_id=photo_id,
             )
         conn.execute(
             INSERT_RUN,
             (
-                task['id'],
-                source['image_id'],
+                task["id"],
+                source["image_id"],
                 photo_id,
                 digest,
-                result['version'],
-                Jsonb(result['summary']),
+                result["version"],
+                Jsonb(result["summary"]),
                 Jsonb(quality),
             ),
         )
         if masks is None:
             # Cache hits have no in-memory StoredMasks; only this path reads them.
             mask_rows = conn.execute(
-                'SELECT tag_index,normalized_png FROM graffiti_tags WHERE photo_id=%s', (photo_id,)
+                "SELECT tag_index,normalized_png FROM graffiti_tags WHERE photo_id=%s", (photo_id,)
             ).fetchall()
-            masks = {r['tag_index']: bytes(r['normalized_png']) for r in mask_rows}
-            if 'native_cache' in result['summary']:
-                expected = result['summary']['native_cache']['masks']
+            masks = {r["tag_index"]: bytes(r["normalized_png"]) for r in mask_rows}
+            if "native_cache" in result["summary"]:
+                expected = result["summary"]["native_cache"]["masks"]
                 if {str(index) for index in masks} != set(expected) or any(
-                    hashlib.sha256(png).hexdigest() != expected[str(index)]['normalized_sha256']
+                    hashlib.sha256(png).hexdigest() != expected[str(index)]["normalized_sha256"]
                     for index, png in masks.items()
                 ):
-                    raise RuntimeError('Cached native masks changed; retry with fresh lookup')
+                    raise RuntimeError("Cached native masks changed; retry with fresh lookup")
             features = {index: dedup.features(png) for index, png in masks.items()}
-        crops = result['crops']
+        crops = result["crops"]
         old_by_index = {}
         if crops:
             old_rows = conn.execute(
@@ -413,27 +413,27 @@ def _commit_classic(conn, task, source, data, quality, result, resolution, *, pr
                     AND r.processing_version=%s AND c.duplicate_of IS NULL AND c.task_id<>%s
                     ORDER BY c.id LIMIT 1
                 ) old""",
-                ([c['index'] for c in crops], [c['sha256'] for c in crops], photo_id, result['version'], task['id']),
+                ([c["index"] for c in crops], [c["sha256"] for c in crops], photo_id, result["version"], task["id"]),
             ).fetchall()
-            old_by_index = {r['tag_index']: r['id'] for r in old_rows}
+            old_by_index = {r["tag_index"]: r["id"] for r in old_rows}
         rows = []
         for crop in crops:
-            crop_id = hashlib.sha256(f'{task["id"]}:{crop["index"]}'.encode()).hexdigest()
-            mask_features = features.get(crop['index'])
-            old_id = old_by_index.get(crop['index'])
+            crop_id = hashlib.sha256(f"{task['id']}:{crop['index']}".encode()).hexdigest()
+            mask_features = features.get(crop["index"])
+            old_id = old_by_index.get(crop["index"])
             rows.append(
                 (
                     crop_id,
-                    task['id'],
-                    crop['index'],
+                    task["id"],
+                    crop["index"],
                     photo_id,
-                    crop['jpeg'],
-                    crop['sha256'],
-                    Jsonb(crop['geometry']),
-                    crop['index'] in masks,
+                    crop["jpeg"],
+                    crop["sha256"],
+                    Jsonb(crop["geometry"]),
+                    crop["index"] in masks,
                     Jsonb(mask_features) if mask_features else None,
                     old_id,
-                    'exact-duplicate' if old_id else 'provisional',
+                    "exact-duplicate" if old_id else "provisional",
                 )
             )
         inserted = set()
@@ -442,11 +442,11 @@ def _commit_classic(conn, task, source, data, quality, result, resolution, *, pr
             saved = conn.execute(
                 """INSERT INTO crawler.crops(id,task_id,tag_index,photo_id,crop_jpeg,crop_sha256,geometry,mask_accepted,dedup_features,duplicate_of,identity_state)
                 VALUES """
-                + ','.join(['(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)'] * len(batch))
-                + ' ON CONFLICT DO NOTHING RETURNING id',
+                + ",".join(["(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"] * len(batch))
+                + " ON CONFLICT DO NOTHING RETURNING id",
                 [value for row in batch for value in row],
             ).fetchall()
-            inserted.update(r['id'] for r in saved)
+            inserted.update(r["id"] for r in saved)
         for position, row in enumerate(rows):
             if row[0] in inserted and row[9] is None:
                 # Match sequential-insert visibility: do not compare against later
@@ -456,17 +456,17 @@ def _commit_classic(conn, task, source, data, quality, result, resolution, *, pr
                     row[0],
                     source,
                     features.get(row[2]),
-                    task['area_id'],
+                    task["area_id"],
                     exclude_ids=[r[0] for r in rows[position + 1 :]],
                 )
         db.finish(
             conn,
             task,
             {
-                'photo_id': photo_id,
-                'detection_crops': len(result['crops']),
-                'accepted_masks': len(masks),
-                'cache_hit': result['cache_hit'],
+                "photo_id": photo_id,
+                "detection_crops": len(result["crops"]),
+                "accepted_masks": len(masks),
+                "cache_hit": result["cache_hit"],
             },
         )
 
@@ -496,7 +496,7 @@ CROPS = """INSERT INTO crawler.crops(id,task_id,tag_index,photo_id,crop_jpeg,cro
         AND r.processing_version=%s AND c.duplicate_of IS NULL AND c.task_id<>%s
         ORDER BY c.id LIMIT 1) old ON true
     ON CONFLICT DO NOTHING RETURNING id, duplicate_of"""
-CROP_ROW = '(%s,%s::integer,%s::bytea,%s,%s::jsonb,%s::boolean,%s::jsonb)'
+CROP_ROW = "(%s,%s::integer,%s::bytea,%s,%s::jsonb,%s::boolean,%s::jsonb)"
 
 
 def _photo_metadata(data, source):
@@ -507,11 +507,11 @@ def _photo_metadata(data, source):
     from flockform.storage.image_metadata import extract_image_metadata
 
     meta = extract_image_metadata(data)
-    coords = source['metadata']['geometry']['coordinates']
-    overrides = {'latitude': coords[1], 'longitude': coords[0]}
-    if source['captured_at']:
+    coords = source["metadata"]["geometry"]["coordinates"]
+    overrides = {"latitude": coords[1], "longitude": coords[0]}
+    if source["captured_at"]:
         overrides.update(
-            captured_at_local=source['captured_at'].astimezone(UTC).replace(tzinfo=None), capture_utc_offset='+00:00'
+            captured_at_local=source["captured_at"].astimezone(UTC).replace(tzinfo=None), capture_utc_offset="+00:00"
         )
     meta = replace(meta, **overrides)
     if (meta.latitude is None) != (meta.longitude is None) or (
@@ -523,7 +523,7 @@ def _photo_metadata(data, source):
             or not -180 <= meta.longitude <= 180
         )
     ):
-        raise ValueError('Invalid source coordinates')
+        raise ValueError("Invalid source coordinates")
     return meta
 
 
@@ -535,7 +535,7 @@ def commit(conn, task, source, data, quality, result, resolution, *, preserve_ex
     pipelining a ~1 MB bind message stalled psycopg in testing. Cache hits use
     the classic path. graffiti_photos ids may have sequence gaps.
     """
-    if result['cache_hit']:
+    if result["cache_hit"]:
         return _commit_classic(
             conn, task, source, data, quality, result, resolution, preserve_existing=preserve_existing
         )
@@ -548,20 +548,20 @@ def commit(conn, task, source, data, quality, result, resolution, *, preserve_ex
     from . import dedup
 
     digest = hashlib.sha256(data).hexdigest()
-    name = Path('mapillary') / (source['image_id'] + f'@{resolution}.jpg')
-    masks = {m.index: m.normalized for m in result['masks']}
+    name = Path("mapillary") / (source["image_id"] + f"@{resolution}.jpg")
+    masks = {m.index: m.normalized for m in result["masks"]}
     features = {i: dedup.features(png) for i, png in masks.items()}
     meta = _photo_metadata(data, source)
-    asset = MapillaryOriginalStorage(source['image_id'], resolution).put(
-        data, mimetypes.guess_type(name.name)[0] or 'application/octet-stream'
+    asset = MapillaryOriginalStorage(source["image_id"], resolution).put(
+        data, mimetypes.guess_type(name.name)[0] or "application/octet-stream"
     )
     verify_original(data, asset)
-    lon, lat = source['metadata']['geometry']['coordinates']
+    lon, lat = source["metadata"]["geometry"]["coordinates"]
 
     with conn.transaction():
         # ---- round trip 1 (pipelined): fence + photo registration + photo lock ----
         with _pipeline(conn):
-            fence = conn.execute(FENCE, (task['id'], task['lease_token']))
+            fence = conn.execute(FENCE, (task["id"], task["lease_token"]))
             conn.execute(
                 """INSERT INTO original_assets (content_sha256, backend, storage_key, byte_size, media_type)
                 VALUES (%s, %s, %s, %s, %s) ON CONFLICT (content_sha256) DO NOTHING""",
@@ -605,24 +605,24 @@ def commit(conn, task, source, data, quality, result, resolution, *, preserve_ex
                 (digest,),
             )
         if fence.fetchone() is None:
-            raise db.LeaseLost('Task lease expired or was reassigned; results discarded')
+            raise db.LeaseLost("Task lease expired or was reassigned; results discarded")
         row = photo.fetchone()
-        photo_id = row['id']
+        photo_id = row["id"]
 
-        if preserve_existing and row['processing_version'] is not None:
-            compatible = row['processing_version'].strip() == result['version'] and row['summary'].get(
-                'geometry', {}
-            ).get('analysis_size') == result['summary'].get('geometry', {}).get('analysis_size')
+        if preserve_existing and row["processing_version"] is not None:
+            compatible = row["processing_version"].strip() == result["version"] and row["summary"].get(
+                "geometry", {}
+            ).get("analysis_size") == result["summary"].get("geometry", {}).get("analysis_size")
             if compatible:
                 conn.execute(
                     INSERT_RUN,
                     (
-                        task['id'],
-                        source['image_id'],
+                        task["id"],
+                        source["image_id"],
                         photo_id,
                         digest,
-                        result['version'],
-                        Jsonb(row['summary']),
+                        result["version"],
+                        Jsonb(row["summary"]),
                         Jsonb(quality),
                     ),
                 )
@@ -630,10 +630,10 @@ def commit(conn, task, source, data, quality, result, resolution, *, preserve_ex
                 conn,
                 task,
                 {
-                    'photo_id': photo_id,
-                    'additive': 'reused-identical-source' if compatible else 'prior-result-incompatible',
+                    "photo_id": photo_id,
+                    "additive": "reused-identical-source" if compatible else "prior-result-incompatible",
                 },
-                state='done' if compatible else 'rejected',
+                state="done" if compatible else "rejected",
             )
             return
 
@@ -644,14 +644,14 @@ def commit(conn, task, source, data, quality, result, resolution, *, preserve_ex
                 VALUES (%s, %s, %s, %s)
                 ON CONFLICT (photo_id) DO UPDATE SET processing_version = EXCLUDED.processing_version,
                     extraction_config = EXCLUDED.extraction_config, summary = EXCLUDED.summary, updated_at = now()""",
-                (photo_id, result['version'], json.dumps(result['config'] or {}), json.dumps(result['summary'])),
+                (photo_id, result["version"], json.dumps(result["config"] or {}), json.dumps(result["summary"])),
             )
 
-        stored = result['masks']
+        stored = result["masks"]
         if stored:
             with _pipeline(conn):  # tags reference current_extractions (FK): extraction first
                 save_extraction()
-                conn.execute('DELETE FROM graffiti_tags WHERE photo_id = %s', (photo_id,))
+                conn.execute("DELETE FROM graffiti_tags WHERE photo_id = %s", (photo_id,))
             for start in range(0, len(stored), 500):
                 batch, values = stored[start : start + 500], []
                 for m in batch:
@@ -674,106 +674,106 @@ def commit(conn, task, source, data, quality, result, resolution, *, preserve_ex
                         (photo_id, tag_index, box_xyxy, cleaned_png, normalized_png, skeleton_png,
                          average_stroke_width_px, dominant_color_rgb, dominant_color_hex, graph_usable)
                     VALUES """
-                    + ','.join(['(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)'] * len(batch)),
+                    + ",".join(["(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"] * len(batch)),
                     values,
                 )
-        crops = result['crops']
-        ids = [hashlib.sha256(f'{task["id"]}:{c["index"]}'.encode()).hexdigest() for c in crops]
+        crops = result["crops"]
+        ids = [hashlib.sha256(f"{task['id']}:{c['index']}".encode()).hexdigest() for c in crops]
         fresh = set()
         for start in range(0, len(crops), 500):
             part = list(zip(ids, crops))[start : start + 500]
             values = []
             for crop_id, crop in part:
-                f = features.get(crop['index'])
+                f = features.get(crop["index"])
                 values.extend(
                     (
                         crop_id,
-                        crop['index'],
-                        crop['jpeg'],
-                        crop['sha256'],
-                        Jsonb(crop['geometry']),
-                        crop['index'] in masks,
+                        crop["index"],
+                        crop["jpeg"],
+                        crop["sha256"],
+                        Jsonb(crop["geometry"]),
+                        crop["index"] in masks,
                         Jsonb(f) if f else None,
                     )
                 )
             rows = conn.execute(
-                CROPS.format(values=','.join([CROP_ROW] * len(part))),
-                [task['id'], photo_id] + values + [photo_id, result['version'], task['id']],
+                CROPS.format(values=",".join([CROP_ROW] * len(part))),
+                [task["id"], photo_id] + values + [photo_id, result["version"], task["id"]],
             ).fetchall()
-            fresh |= {r['id'] for r in rows if r['duplicate_of'] is None}
+            fresh |= {r["id"] for r in rows if r["duplicate_of"] is None}
 
         # ---- one pipelined round trip: small writes, dedup candidates, finish ----
         candidates = []
         finish_result = {
-            'photo_id': photo_id,
-            'detection_crops': len(crops),
-            'accepted_masks': len(masks),
-            'cache_hit': False,
+            "photo_id": photo_id,
+            "detection_crops": len(crops),
+            "accepted_masks": len(masks),
+            "cache_hit": False,
         }
         with _pipeline(conn):
             if not stored:
                 save_extraction()
-                conn.execute('DELETE FROM graffiti_tags WHERE photo_id = %s', (photo_id,))
+                conn.execute("DELETE FROM graffiti_tags WHERE photo_id = %s", (photo_id,))
             conn.execute(
                 INSERT_RUN,
                 (
-                    task['id'],
-                    source['image_id'],
+                    task["id"],
+                    source["image_id"],
                     photo_id,
                     digest,
-                    result['version'],
-                    Jsonb(result['summary']),
+                    result["version"],
+                    Jsonb(result["summary"]),
                     Jsonb(quality),
                 ),
             )
-            if any(features.get(c['index']) is not None and i in fresh for i, c in zip(ids, crops)):
-                conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,7))', (task['area_id'],))
+            if any(features.get(c["index"]) is not None and i in fresh for i, c in zip(ids, crops)):
+                conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,7))", (task["area_id"],))
                 for position, (crop_id, crop) in enumerate(zip(ids, crops)):
-                    if features.get(crop['index']) is None or crop_id not in fresh:
+                    if features.get(crop["index"]) is None or crop_id not in fresh:
                         continue
                     candidates.append(
                         (
                             crop_id,
-                            crop['index'],
-                            conn.execute(NEIGHBORS, (task['area_id'], crop_id, ids[position + 1 :], lon, lat)),
+                            crop["index"],
+                            conn.execute(NEIGHBORS, (task["area_id"], crop_id, ids[position + 1 :], lon, lat)),
                         )
                     )
             finished = conn.execute(
                 """UPDATE crawler.tasks SET status='done',result=%s,lease_token=NULL,worker_id=NULL,
                 lease_until=NULL,updated_at=now() WHERE id=%s AND lease_token=%s AND status='leased' RETURNING id""",
-                (Jsonb(finish_result), task['id'], task['lease_token']),
+                (Jsonb(finish_result), task["id"], task["lease_token"]),
             )
             conn.execute(
-                'INSERT INTO crawler.events(area_id,task_id,event,detail) VALUES (%s,%s,%s,%s)',
-                (task['area_id'], task['id'], 'done', Jsonb(finish_result)),
+                "INSERT INTO crawler.events(area_id,task_id,event,detail) VALUES (%s,%s,%s,%s)",
+                (task["area_id"], task["id"], "done", Jsonb(finish_result)),
             )
         if finished.fetchone() is None:
-            raise db.LeaseLost('Completion no longer owned')
+            raise db.LeaseLost("Completion no longer owned")
         pairs, review_ids = [], set()
         for crop_id, index, cursor in candidates:
             found, ids_for_crop = [], {crop_id}
             for old in cursor.fetchall():
-                evidence = dedup.verify(features[index], old['dedup_features'])
-                if evidence.get('phash_distance', 64) > 12:
+                evidence = dedup.verify(features[index], old["dedup_features"])
+                if evidence.get("phash_distance", 64) > 12:
                     continue
                 found.append(
                     (
                         crop_id,
-                        old['id'],
+                        old["id"],
                         Jsonb(evidence),
-                        'review-strong-match' if evidence['verified'] else 'review-weak-match',
+                        "review-strong-match" if evidence["verified"] else "review-weak-match",
                     )
                 )
-                ids_for_crop.add(old['id'])
+                ids_for_crop.add(old["id"])
             if found:
                 pairs.extend(found)
                 review_ids |= ids_for_crop
         if pairs:
             with _pipeline(conn):
                 conn.execute(
-                    'INSERT INTO crawler.duplicate_pairs(candidate_id,reference_id,evidence,decision) VALUES '
-                    + ','.join(['(%s,%s,%s,%s)'] * len(pairs))
-                    + ' ON CONFLICT DO NOTHING',
+                    "INSERT INTO crawler.duplicate_pairs(candidate_id,reference_id,evidence,decision) VALUES "
+                    + ",".join(["(%s,%s,%s,%s)"] * len(pairs))
+                    + " ON CONFLICT DO NOTHING",
                     [v for pair in pairs for v in pair],
                 )
                 conn.execute(
@@ -841,13 +841,13 @@ def native_lookup(conn, image_id, analysis_digest, version):
         masks = conn.execute(
             """SELECT tag_index,cleaned_png,normalized_png
             FROM graffiti_tags WHERE photo_id=%s ORDER BY tag_index""",
-            (row['id'],),
+            (row["id"],),
         ).fetchall()
         return dict(
-            digest=row['digest'],
-            summary=row['summary'],
+            digest=row["digest"],
+            summary=row["summary"],
             masks=[
-                dict(index=m['tag_index'], cleaned=bytes(m['cleaned_png']), normalized=bytes(m['normalized_png']))
+                dict(index=m["tag_index"], cleaned=bytes(m["cleaned_png"]), normalized=bytes(m["normalized_png"]))
                 for m in masks
             ],
         )
@@ -858,11 +858,11 @@ def native_lookup(conn, image_id, analysis_digest, version):
 
 def resolve_device(requested: str, cuda_available: bool) -> str:
     """Map ``auto``/``cuda`` to a concrete device; never fall back silently to CPU."""
-    device = ('cuda:0' if cuda_available else 'cpu') if requested == 'auto' else requested
-    if device == 'cuda':
-        device = 'cuda:0'
-    if device.startswith('cuda') and not cuda_available:
-        raise RuntimeError('CUDA requested but unavailable; no silent CPU fallback')
+    device = ("cuda:0" if cuda_available else "cpu") if requested == "auto" else requested
+    if device == "cuda":
+        device = "cuda:0"
+    if device.startswith("cuda") and not cuda_available:
+        raise RuntimeError("CUDA requested but unavailable; no silent CPU fallback")
     return device
 
 
@@ -871,9 +871,9 @@ def leased_steps(steps, task, heart):
     try:
         while True:
             with heart.lock:
-                lost = task['id'] in heart.lost
+                lost = task["id"] in heart.lost
             if lost:
-                raise db.LeaseLost('Lease lost between image stages')
+                raise db.LeaseLost("Lease lost between image stages")
             try:
                 stage = next(steps)
             except StopIteration as done:
@@ -889,10 +889,10 @@ def load_area(area_id) -> dict:
 
     db.check()
     with db.connect() as conn:
-        area = conn.execute('SELECT * FROM crawler.areas WHERE id=%s', (area_id,)).fetchone()
-    if not area or area['status'] != 'ready':
-        raise RuntimeError('Area mapping is not complete; finish mapping before launching inference')
-    logging.info('Code provenance: %s', code_provenance())
+        area = conn.execute("SELECT * FROM crawler.areas WHERE id=%s", (area_id,)).fetchone()
+    if not area or area["status"] != "ready":
+        raise RuntimeError("Area mapping is not complete; finish mapping before launching inference")
+    logging.info("Code provenance: %s", code_provenance())
     return area
 
 
@@ -910,7 +910,7 @@ def run(area_id, region=None, device_override=None, limit=0, scheduling_profile=
     from .stages import pump
 
     area = load_area(area_id)
-    config = Config.model_validate(area['config'])
+    config = Config.model_validate(area["config"])
     if scheduling_profile:
         from ..config import load
 
@@ -918,12 +918,12 @@ def run(area_id, region=None, device_override=None, limit=0, scheduling_profile=
         if profile.precision != config.workers.precision:
             # Precision changes numerics: it belongs to the mapped area, not to scheduling.
             raise RuntimeError(
-                f'Scheduling profile precision {profile.precision!r} differs from the mapped '
-                f'area ({config.workers.precision!r}); map a new area to change precision'
+                f"Scheduling profile precision {profile.precision!r} differs from the mapped "
+                f"area ({config.workers.precision!r}); map a new area to change precision"
             )
-        config = config.model_copy(update={'workers': profile})
+        config = config.model_copy(update={"workers": profile})
     device = resolve_device(device_override or config.workers.device, torch.cuda.is_available())
-    if device.startswith('cuda'):
+    if device.startswith("cuda"):
         torch.cuda.set_device(device)
         torch.cuda.set_per_process_memory_fraction(config.workers.gpu_memory_fraction)
     torch.set_num_threads(config.workers.cpu_threads)
@@ -933,10 +933,10 @@ def run(area_id, region=None, device_override=None, limit=0, scheduling_profile=
     connections = JobConnections()
 
     def original_source(image_id):
-        return clients.download(image_id, 'original', config.processing.original_max_image_bytes)
+        return clients.download(image_id, "original", config.processing.original_max_image_bytes)
 
     owner = ReferencePipeline(
-        area['avg_yaml'],
+        area["avg_yaml"],
         device,
         high_resolution_loader=original_source if config.processing.high_resolution_crops else None,
         max_source_pixels=config.processing.original_max_image_pixels,
@@ -970,57 +970,57 @@ def run(area_id, region=None, device_override=None, limit=0, scheduling_profile=
         conn = child = source_lock = None
         acknowledged = False
         try:
-            yield 'download'
+            yield "download"
             conn = connections.acquire()
             error = None
             try:
                 source = conn.execute(
-                    'SELECT * FROM crawler.sources WHERE area_id=%s AND image_id=%s',
-                    (area_id, task['payload']['image_id']),
+                    "SELECT * FROM crawler.sources WHERE area_id=%s AND image_id=%s",
+                    (area_id, task["payload"]["image_id"]),
                 ).fetchone()
-                source_lock = 'mapillary-image:' + source['image_id']
+                source_lock = "mapillary-image:" + source["image_id"]
                 if config.mapping.additive:
                     # The same immutable image ID can be present in several
                     # additive revisions; lock it BEFORE download/inference.
-                    locked = conn.execute(TRY_SOURCE_LOCK, (source_lock,)).fetchone()['locked']
+                    locked = conn.execute(TRY_SOURCE_LOCK, (source_lock,)).fetchone()["locked"]
                     if not locked:
                         source_lock = None
                         # Contended sources are explicitly retried, not inferred twice.
-                        conn.execute(RETRY_LATER, (task['id'], task['lease_token']))
+                        conn.execute(RETRY_LATER, (task["id"], task["lease_token"]))
                         acknowledged = True
                         return False
                     from ..discovery import additive
 
-                    prior = additive.history(conn, [source['image_id']]).get(source['image_id'])
+                    prior = additive.history(conn, [source["image_id"]]).get(source["image_id"])
                     state = additive.decision(prior, reuse_identity, config.processing)
-                    if state != 'new':
-                        yield 'persist'
+                    if state != "new":
+                        yield "persist"
                         with db.completion(conn, task):
                             db.finish(
                                 conn,
                                 task,
                                 {
-                                    'additive': state,
-                                    'reused_from_task_id': prior['task_id'],
-                                    'photo_id': prior['photo_id'],
+                                    "additive": state,
+                                    "reused_from_task_id": prior["task_id"],
+                                    "photo_id": prior["photo_id"],
                                 },
-                                state='done' if state == 'previously-processed' else 'rejected',
+                                state="done" if state == "previously-processed" else "rejected",
                             )
                         acknowledged = True
-                        print(f'Additive {state}: task {task["id"]} references {prior["task_id"]}', flush=True)
+                        print(f"Additive {state}: task {task['id']} references {prior['task_id']}", flush=True)
                         return True
                 else:
                     source_lock = None
                 data, quality = download(task, source, config, clients)
-                if task['id'] in heart.lost:
-                    raise db.LeaseLost('Lease lost during download')
-                if quality['accepted']:
+                if task["id"] in heart.lost:
+                    raise db.LeaseLost("Lease lost during download")
+                if quality["accepted"]:
                     if not config.mapping.additive:
                         source_lock = hashlib.sha256(data).hexdigest()
-                        locked = conn.execute(TRY_SOURCE_LOCK, (source_lock,)).fetchone()['locked']
+                        locked = conn.execute(TRY_SOURCE_LOCK, (source_lock,)).fetchone()["locked"]
                         if not locked:
                             source_lock = None
-                            conn.execute(RETRY_LATER, (task['id'], task['lease_token']))
+                            conn.execute(RETRY_LATER, (task["id"], task["lease_token"]))
                             acknowledged = True
                             return False
                     child = owner.fork()
@@ -1029,32 +1029,32 @@ def run(area_id, region=None, device_override=None, limit=0, scheduling_profile=
                         conn, image_id, digest, version
                     )
                     # GPU/CPU stages happen inside these steps; see stages.pump.
-                    result = yield from leased_steps(child.process_steps(data, source['image_id']), task, heart)
+                    result = yield from leased_steps(child.process_steps(data, source["image_id"]), task, heart)
             except Exception as exc:
                 error = exc
-            yield 'persist'
+            yield "persist"
             if error is not None:
                 if not isinstance(error, db.LeaseLost):
-                    logging.exception('Image task %s failed: %s', task['id'], type(error).__name__, exc_info=error)
-                    db.fail(conn, task, f'{type(error).__name__}: {str(error)[:1000]}', config.workers.max_attempts)
+                    logging.exception("Image task %s failed: %s", task["id"], type(error).__name__, exc_info=error)
+                    db.fail(conn, task, f"{type(error).__name__}: {str(error)[:1000]}", config.workers.max_attempts)
                 acknowledged = True
                 if isinstance(error, torch.cuda.OutOfMemoryError):
                     # Shared models cannot be replaced while other images hold
                     # stage contexts. End this process; the queue/supervisor retries.
                     raise error
                 return False
-            if quality['accepted']:
-                persist_source = result.pop('source_bytes', data)
-                resolution = result.pop('source_resolution', config.processing.resolution)
+            if quality["accepted"]:
+                persist_source = result.pop("source_bytes", data)
+                resolution = result.pop("source_resolution", config.processing.resolution)
                 if config.mapping.additive:
                     commit(conn, task, source, persist_source, quality, result, resolution, preserve_existing=True)
                 else:
                     commit(conn, task, source, persist_source, quality, result, resolution)
             else:
                 with db.completion(conn, task):
-                    db.finish(conn, task, {'quality': quality}, state='rejected')
+                    db.finish(conn, task, {"quality": quality}, state="rejected")
             acknowledged = True
-            print(f'Committed task {task["id"]} ({source["image_id"]})', flush=True)
+            print(f"Committed task {task['id']} ({source['image_id']})", flush=True)
             return True
         finally:
             clean = False
@@ -1066,12 +1066,12 @@ def run(area_id, region=None, device_override=None, limit=0, scheduling_profile=
                         db.fail(
                             conn,
                             task,
-                            'Stage worker interrupted/failed; task released',
+                            "Stage worker interrupted/failed; task released",
                             config.workers.max_attempts,
                             retry_after=0,
                         )
                     if source_lock is not None:
-                        conn.execute('SELECT pg_advisory_unlock(hashtextextended(%s,42))', (source_lock,))
+                        conn.execute("SELECT pg_advisory_unlock(hashtextextended(%s,42))", (source_lock,))
                 clean = True
             finally:
                 try:
@@ -1089,7 +1089,7 @@ def run(area_id, region=None, device_override=None, limit=0, scheduling_profile=
 
     # ---- lease: claim tasks in batches and hand them to the pump ----
     claimed = deque()  # leased, heartbeated, not yet started
-    resolutions = [config.processing.resolution] + (['original'] if config.processing.high_resolution_crops else [])
+    resolutions = [config.processing.resolution] + (["original"] if config.processing.high_resolution_crops else [])
 
     def next_job():
         """Pop the next leased task as a started generator, claiming a new batch if needed."""
@@ -1100,7 +1100,7 @@ def run(area_id, region=None, device_override=None, limit=0, scheduling_profile=
             tasks = db.claim_many(
                 control_conn,
                 area_id,
-                'process',
+                "process",
                 worker_id,
                 config.workers.lease_seconds,
                 config.workers.max_attempts,
@@ -1111,7 +1111,7 @@ def run(area_id, region=None, device_override=None, limit=0, scheduling_profile=
                 heart.add(task)
             claimed.extend(tasks)
             if tasks:
-                clients.prefetch([t['payload']['image_id'] for t in tasks], resolutions)
+                clients.prefetch([t["payload"]["image_id"] for t in tasks], resolutions)
         if not claimed:
             return None
         task = claimed.popleft()
@@ -1121,7 +1121,7 @@ def run(area_id, region=None, device_override=None, limit=0, scheduling_profile=
 
     def metrics(value):
         """Pump callback: publish throughput through the heartbeat thread."""
-        value['images_per_second'] = value['completed'] / max(1.0, time.monotonic() - started)
+        value["images_per_second"] = value["completed"] / max(1.0, time.monotonic() - started)
         with heart.lock:
             heart.metrics.update(value)
 
@@ -1135,7 +1135,7 @@ def run(area_id, region=None, device_override=None, limit=0, scheduling_profile=
 
         effective_precision = precision.apply(owner.service, config.workers.precision, device)
         with heart.lock:
-            heart.metrics['precision'] = effective_precision
+            heart.metrics["precision"] = effective_precision
         adaptive = config.workers.adaptive
         controller = (
             Controller(
@@ -1163,7 +1163,7 @@ def run(area_id, region=None, device_override=None, limit=0, scheduling_profile=
             controller=controller,
             persistence_threads=config.workers.persistence_workers,
         )
-        print(f'Stage worker finished: {result}', flush=True)
+        print(f"Stage worker finished: {result}", flush=True)
         return result
     finally:
         while claimed:  # never started: hand back now instead of waiting for lease expiry
@@ -1171,7 +1171,7 @@ def run(area_id, region=None, device_override=None, limit=0, scheduling_profile=
             try:
                 db.release(control_conn, task)
             except Exception:
-                logging.exception('Could not release unstarted task %s; its lease will expire', task['id'])
+                logging.exception("Could not release unstarted task %s; its lease will expire", task["id"])
             heart.remove(task)
         heart.close()
         owner.close()

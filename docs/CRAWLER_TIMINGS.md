@@ -1,120 +1,119 @@
-# Simple pipeline timing run
+# Timing a crawler worker
 
-Opt-in timers, no profiling services or new dependencies. Uses the same queue,
-models, settings, leases and fenced commits. Does not reset/reprocess completed
-tasks, buffer results locally, change concurrency or add CUDA synchronizations.
-No library files are modified. Timing wrappers are applied only inside this
-worker process and removed on exit; extraction settings are unchanged.
+An opt-in way to see where a worker spends its time: bounded timers around the existing stages,
+downloads and SQL calls. It needs no profiling service and no extra dependency. It uses the same
+queue, models, settings, leases and fenced commits, does not reprocess finished tasks, does not
+change concurrency and adds no CUDA synchronisation. The timing wrappers live only inside the one
+worker process and are removed when it exits; extraction settings are unchanged.
+
+Read [CRAWLER.md](CRAWLER.md) for the worker pipeline these numbers describe, and
+[CRAWLER_DEPLOYMENT.md](CRAWLER_DEPLOYMENT.md) for starting and updating workers.
 
 ## 1. Update the running source, not the dependencies
 
-1. Stop the current worker gracefully so the host can be updated. The worker
-   finishes and saves in-flight work; the command waits up to five minutes and
-   never force-kills. Do not force-clear leases.
+Skip this if the worker already runs the code you want to measure.
 
-   ```text
-   python host_setup.py stop
+1. Stop the current worker gracefully. It finishes and saves in-flight work; the command waits up
+   to five minutes and never force-kills. Do not force-clear leases.
+
+   ```bash
+   python3 host_setup.py stop
    ```
 
-2. Build a fresh bundle (`python deploy/build_bundle.py`), copy it to the worker
-   host and prepare it **without** `--install-dependencies` for an existing healthy
-   environment. A genuinely new host still needs its normal first installation.
+2. Build a fresh bundle on your machine (`python deploy/build_bundle.py`), copy it to the worker
+   host and prepare it **without** `--install-dependencies` for an existing healthy environment. A
+   genuinely new host still needs its normal first installation.
 
-   ```text
-   python host_setup.py prepare --bundle crawler-bundle.zip
+   ```bash
+   python3 host_setup.py prepare --bundle crawler-bundle.zip
    ```
 
-3. No remapping, baseline ZIP or change to saved area settings.
+3. No remapping and no change to the saved area settings is needed.
+
+With Docker, rebuild the image instead and restart the `worker` service. See
+[Updating a running host](CRAWLER_DEPLOYMENT.md#6-updating-a-running-host).
 
 ## 2. Run a timing sample
 
-The only new worker arguments are **`--timings --timings-every 100`**. Optional
-transport optimizations can be tested individually with the worker flags
-`--optimize-rate-limit` (atomic limiter), `--pipeline-writes` (ordered write
-pipelines) or `--optimize-io` (both); see [CRAWLER.md](CRAWLER.md). Leave them
-off for the unchanged reference path. Keep your previous scheduling-profile flag
-(`--scheduling-profile`) if you used a custom profile; otherwise you would be
-comparing different concurrency settings. Do not tune scheduling while
-collecting the initial baseline.
+The worker flags are **`--timings --timings-every 100`**. Optional transport optimisations can be
+compared one at a time with `--optimize-rate-limit`, `--pipeline-writes` or `--optimize-io` (both);
+see [CRAWLER.md](CRAWLER.md#9-scheduling-and-performance). Leave them off for the reference path.
+If you normally use a scheduling profile (`--scheduling-profile`), keep using the same one;
+otherwise you would be comparing different concurrency settings. Do not tune scheduling while you
+collect the first baseline.
 
-This processes **300 additional tasks**, providing three reporting windows. At
-0.4 photos/s this takes about 12.5 minutes plus setup/drain time; actual duration
-depends on inputs and infrastructure. This is not an API/spending cap. Use `0`
-instead of `300` to keep processing all remaining tasks.
+This processes **300 additional tasks**, which gives three reporting windows. At 0.4 photos/s that
+takes about 12.5 minutes plus setup and drain time; the real duration depends on the inputs and
+the infrastructure. `--limit` is not an API or spending cap. Use `0` instead of `300` to keep
+processing all remaining tasks.
 
-```text
-python host_setup.py start --area AREA_ID --device cuda -- --limit 300 --timings --timings-every 100
+```bash
+python3 host_setup.py start --area AREA_ID --device cuda -- --limit 300 --timings --timings-every 100
 ```
 
-`start` refuses to launch a second worker for the same host. It does not stop
-workers on other hosts or supervisors. Output goes to `.runtime/worker.log` under
-the host root.
+`start` refuses to launch a second worker on the same host and does not stop workers on other hosts.
+Output goes to `.runtime/worker.log` under the host root.
 
-Equivalent CLI where the package is installed directly:
+Where the package is installed directly (or in a container), run the CLI itself:
 
-```text
+```bash
 flockform-crawl worker --area AREA_ID --device cuda --limit 300 --timings --timings-every 100
 ```
 
 ## 3. View the results
 
-- Run `python host_setup.py status --area AREA_ID`, or `flockform-crawl monitor`
-  from any machine with read-only database access. Logs contain `[TIMINGS]`
-  tables after every 100 acknowledged tasks and a final partial window on
-  orderly exit.
-- The monitor displays selected average/p95 rows from the most recent summary
-  published in the worker heartbeat. Allow the next heartbeat (normally within
-  15 seconds). The final partial window is printed in the log; it may not reach
-  a heartbeat if the worker has already stopped.
-- To read just the latest timing block from the worker log:
+- Run `python3 host_setup.py status --area AREA_ID`, or `flockform-crawl monitor` from any machine with
+  read-only database access. The log contains a `[TIMINGS]` table after every 100 acknowledged tasks
+  and a final partial window on an orderly exit.
+- The monitor shows selected average and p95 rows from the most recent summary that the worker
+  published in its heartbeat. Allow the next heartbeat (normally within 15 seconds). The final
+  partial window is printed in the log; it may not reach a heartbeat if the worker has already
+  stopped.
+- To print only the latest timing block from the worker log:
 
-```text
-start=$(grep -n '^\[TIMINGS\]' .runtime/worker.log | tail -1 | cut -d: -f1)
-[ -n "$start" ] && tail -n +"$start" .runtime/worker.log || echo 'No summary yet. Wait for 100 acknowledged tasks or an orderly exit.'
-```
+  ```bash
+  start=$(grep -n '^\[TIMINGS\]' .runtime/worker.log | tail -1 | cut -d: -f1)
+  [ -n "$start" ] && tail -n +"$start" .runtime/worker.log || echo 'No summary yet. Wait for 100 acknowledged tasks or an orderly exit.'
+  ```
 
-Copy the timing table back for analysis. The table contains aggregate durations,
-not SQL text/parameters, credentials, photos or source URLs. Normal application
-logs can contain image IDs; review logs before sharing them publicly.
+Copy the table back for analysis. It contains aggregate durations only: no SQL text or
+parameters, credentials, photos or source URLs. Normal application logs can contain image ids;
+review them before sharing them publicly.
 
 ## What the rows mean
 
 | Row | Measures |
 | --- | --- |
-| `download.thumbnail` / `.original` | Download path wall time, including API lookup/pacing/retries where applicable. |
-| `input.decode_quality` | Thumbnail decoding/verification and input quality check. |
-| `stage.prepare` | Shared image decoding and preprocessing. |
-| `stage.detect` / `.segment` | Detector / CLIP + segmentation stage host wall time, including work inside those stages. |
-| `stage.lookup` | Shared cache lookup stage. |
-| `persist.total` | Complete persistence call, including nested operations below. |
-| `persist.photo_registration` | Original-reference/photo/source registration. |
-| `persist.mask_save` | Shared extraction/mask saving, including its SQL and nested transaction. |
-| `persist.duplicate_features` / `.duplicate_compare` | CPU feature extraction / per-neighbour comparison. |
-| `persist.duplicate_review` | Neighbour selection, area lock roundtrip, comparisons and review writes. |
-| `sql.persist.read` / `.write` | SQL execute wall time during persistence. |
-| `sql.persist.crop_write` / `.mask_write` | Crop/mask SQL execution including transfer; per statement/batch, not per crop. |
-| `sql.persist.lock_roundtrip` | Lock-bearing SQL call, including network/server/lock wait—not isolated lock-wait time. |
-| `sql.persist.commit_or_release` | Transaction context exit: outer commit or nested savepoint release. |
-| `queue.detect` / `.segment` / `.persist` | Time from stage readiness until that stage actually starts. |
-| `photo.admitted_to_release` | Photo wall time after claim through completion/cleanup, including stage queue waits. |
+| `db.connect` | Opening a database connection. |
+| `task.claim` | One claim of a batch of tasks on the queue-control thread, including its transaction. |
+| `download.thumbnail` / `download.original` | Download wall time for the analysis image and the original, including API lookup, rate-limit pacing and retries. |
+| `stage.<name>` | Wall time of one step of a photo in the named stage, including work nested inside it. I/O stages: `start`, `download`, `lookup`, `source`, `persist`. GPU owner stages: `setup`, `detect`, `segment`. CPU stages use the pipeline's own step names. |
+| `queue.<name>` | Time from a stage becoming ready until it actually starts, that is, waiting for a free worker thread or the GPU thread. |
+| `sql.<stage>.read` / `.write` | SQL execute time for reads and for other writes while that stage was active. |
+| `sql.<stage>.crop_write` / `.mask_write` | Writes to `crawler.crops` and `graffiti_tags`, including data transfer; per statement or batch, not per crop. |
+| `sql.<stage>.lock_roundtrip` | A call that takes a lock (advisory lock, `FOR UPDATE`, `FOR SHARE`): network, server and lock wait together, not isolated lock-wait time. |
+| `sql.<stage>.transaction_begin` / `.commit_or_release` / `.rollback_or_release` | Transaction boundaries: begin, and the outer commit or nested savepoint release or rollback. |
+| `photo.admitted_to_release` | Photo wall time from being claimed to completion and cleanup, including all queue waits. |
 
-Each table reports calls, mean, p95 and total seconds **within its reporting
-window**. Memory is bounded: p95 uses at most the last 4,096 observations per row
-in that window; mean/count/total cover all observations. Windows can include
-operations from photos still in flight. Failed operations are included.
+Each table reports calls, mean, p95 and total seconds **within its reporting window**. Memory is
+bounded: p95 uses at most the last 4,096 observations per row in that window, while mean, count and
+total cover all observations. A window can include operations from photos still in flight. Failed
+operations are included.
 
-**Do not sum rows:** stage, function and SQL timings nest and images overlap.
-SQL timings include network/server/transfer time; they do not isolate server CPU
-or Python result-decoding time. With write pipelines enabled, individual execute
-timers may measure enqueue time; responses/errors are drained at fetch/transaction
-or pipeline exit. Compare the complete `persist.total`, photo-registration/mask-save
-and queue timings, not just individual SQL execute times. No GPU synchronization is added, so GPU rows
-are **not** precise kernel execution measurements. Acknowledged task counts follow
-the existing worker counter (including quality rejection or compatible reuse),
-not necessarily images with fresh inference. The first window can include cold
-model setup/download time in its elapsed time; compare later steady-state windows.
+**Do not sum rows.** Stage, function and SQL timings nest, and images overlap. SQL timings include
+network, server and transfer time; they do not isolate server CPU or Python result-decoding time.
+With `--pipeline-writes`, individual execute timers can measure just the enqueue; the responses
+and errors are drained at the next fetch or at transaction or pipeline exit. Compare
+`stage.persist`, `photo.admitted_to_release` and the queue waits rather than single SQL rows.
 
-No controlled GPU overhead benchmark or live inference acceptance has been run
-for this feature. Use the short sample first. An abrupt node loss can lose the
-latest unreported timings, but cannot turn uncommitted results into completed
-tasks; ordinary retry/reuse guarantees remain in force.
+No GPU synchronisation is added, so GPU rows are **not** kernel execution times. The count of
+acknowledged tasks follows the worker counter, which includes quality rejections and compatible
+reuse, so it is not necessarily the number of images with fresh inference. The first window can
+include cold model setup and download time; compare later steady-state windows.
+
+A common reading: a high `queue.persist` and `stage.persist` with an idle GPU means the worker is
+waiting for the database (see the performance notes in [CRAWLER.md](CRAWLER.md#9-scheduling-and-performance)).
+
+No controlled GPU overhead benchmark exists for this feature, so start with the short sample. An
+abrupt node loss can lose the latest unreported timings, but it cannot turn uncommitted results into
+completed tasks; the usual retry and reuse guarantees stay in force.

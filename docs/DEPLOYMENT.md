@@ -17,7 +17,9 @@ flowchart LR
 ## 1. Export the data
 
 The export reads the database and writes the files the site needs. It is the only step that
-needs database access.
+needs database access. The database is filled by ingestion; to collect Mapillary photos for an
+area at scale, use the crawler ([CRAWLER.md](CRAWLER.md), with deployment steps for its workers in
+[CRAWLER_DEPLOYMENT.md](CRAWLER_DEPLOYMENT.md)). This guide covers only the static site.
 
 ```bash
 pip install -e .                     # the base package is enough

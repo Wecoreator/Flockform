@@ -14,11 +14,13 @@ the code does, see [ALGORITHM.md](ALGORITHM.md).
 | `flockform/storage/` | PostgreSQL/PostGIS: `database.py` (`ExtractionStore`, identity), `schema.py`, `asset_storage.py`, `mapillary_storage.py`, `image_metadata.py`. |
 | `flockform/synthesis/` | Location-weighted synthesis: `service.py`, the `cli.py` command, the graph modules and `browser.py` / `recipe.py` for the browser. |
 | `flockform/web/` | `export_static.py` (static export), `static_selection.py` (Python reference for the browser's selection), `bundle.py` (Pyodide code bundle), `demo_data.py` (synthetic data). |
+| `flockform/crawler/` | Mapillary crawler (`flockform-crawl`): `discovery/`, `worker/`, `monitoring/`. Needs the `crawler` extra. See [CRAWLER.md](CRAWLER.md). |
+| `areas/`, `deploy/`, `scripts/` | Crawler area configs, deployment files (Docker, bundle and host setup), and the area generator. See [AREAS.md](AREAS.md) and [CRAWLER_DEPLOYMENT.md](CRAWLER_DEPLOYMENT.md). |
 | `web/` | The website: Vite, React, MapLibre, TypeScript. |
 | `web/src/data.ts` | TypeScript port of the coverage and candidate selection. |
 | `web/src/synth/` | Web Worker that runs Python in Pyodide, device check, progress stages. |
 | `web/demo-data/` | Small committed data set so the site runs without a database. |
-| `tests/` | pytest suite. |
+| `tests/` | pytest suite; `tests/crawler/` covers the crawler. |
 | `docs/` | Documentation. |
 
 ## Python environment
@@ -30,14 +32,16 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate      Linux/macOS: source .venv/bin/activate
 pip install -e ".[dev]"                # base package + pytest + ruff
 pip install -e ".[ingestion,dev]"      # everything, including the GPU stack
+pip install -e ".[dev,crawler,monitor]"   # crawler work: flockform-crawl and its terminal monitor
 ```
 
 The base install is enough for synthesis, the static export and almost all tests. The
 `ingestion` extra adds PyTorch, Transformers and friends; the tests that need PyTorch skip
 themselves when it is missing.
 
-Console scripts defined in `pyproject.toml`: `flockform-synthesize` (`flockform.synthesis.cli`)
-and `flockform-export` (`flockform.web.export_static`). Ingestion has no console script; it is a
+Console scripts defined in `pyproject.toml`: `flockform-synthesize` (`flockform.synthesis.cli`),
+`flockform-export` (`flockform.web.export_static`) and `flockform-crawl` (`flockform.crawler.cli`, see
+[CRAWLER.md](CRAWLER.md#12-cli-reference)). Ingestion has no console script; it is a
 library (see [INGESTION.md](INGESTION.md)).
 
 ## Tests
@@ -59,6 +63,8 @@ cd web && npm ci && npm test
   $env:FLOCKFORM_PYTHON = "C:\Projects\Flockform\.venv\Scripts\python.exe"; npm test   # PowerShell
   ```
 - PostgreSQL tests are opt-in. See [DATABASE.md](DATABASE.md#tests-against-a-real-database).
+  The crawler's own PostGIS tests use `GRAFFITI_TEST_DATABASE_URL` or the Compose stack
+  `deploy/compose.test.yaml`; see [CRAWLER.md](CRAWLER.md#14-validation-and-testing).
 - `npm run build` type-checks (`tsc --noEmit`) and builds. Without exported data it needs
   `FLOCKFORM_DEMO=1`.
 
@@ -79,7 +85,7 @@ network access.
 
 Data for the site:
 
-- If `web/public/data/index.json` exists (a real export, git-ignored) it is used.
+- If `web/public/data/index.json` exists (the real export, which is committed to the repository) it is used.
 - Otherwise the dev server serves the committed demo data from `web/demo-data/` (three
   places in Berlin, two photos each, two synthetic tags per photo). This is what makes `npm run dev`
   work without a database. Set `FLOCKFORM_DEMO=1` to force the demo data even when a real

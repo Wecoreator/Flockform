@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- The `flockform.crawler` production crawler (formerly a separate project): maps an area from
+  Mapillary coverage tiles, queues photos in PostgreSQL, and runs leased, resumable GPU workers
+  that ingest them with `flockform.ingestion`. Includes additive reuse across scans, adaptive
+  admission, a multi-GPU supervisor, a dashboard and area configs in `areas/`.
+- `flockform-crawl` CLI (`init`, `map`, `worker`, `run`, `status`, `serve`, `monitor`, `retry`).
+- `crawler` and `monitor` extras.
+- `deploy/`: Docker (CPU and GPU Compose files) and generic Linux GPU host deployment
+  (`build_bundle.py`, `host_setup.py`).
+- Docs: `docs/CRAWLER.md`, `docs/CRAWLER_DEPLOYMENT.md`, `docs/AREAS.md`, `docs/CRAWLER_TIMINGS.md`.
+
 ## [0.1.0] - 2026-12-01
 
 First public release.

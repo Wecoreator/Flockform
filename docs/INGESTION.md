@@ -6,7 +6,8 @@ offline; the website never talks to it.
 
 Flockform ships ingestion as a **library**, `flockform.ingestion`. It has no command-line
 worker of its own. A deployment project (a worker that leases photos from its own job queue,
-fetches the imagery and commits the results) imports the library and drives it. What each step
+fetches the imagery and commits the results) imports the library and drives it. The bundled
+Mapillary crawler, `flockform.crawler`, is such a worker ([CRAWLER.md](CRAWLER.md)). What each step
 does to an image is described in [ALGORITHM.md](ALGORITHM.md#2-ingestion-from-photo-to-tag-skeleton).
 The database is described in [DATABASE.md](DATABASE.md).
 

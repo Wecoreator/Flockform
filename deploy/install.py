@@ -1,5 +1,8 @@
 """Install the crawler into the active Python environment.
 
+    python deploy/install.py            # CPU wheels
+    PYTORCH_INDEX=https://download.pytorch.org/whl/cu126 python deploy/install.py   # NVIDIA GPU
+
 Used by the Docker image and by deploy/host_setup.py. It installs ``.[ingestion,crawler]`` from the
 repository root, takes torch/torchvision from the wheel index named by ``PYTORCH_INDEX`` (CPU by
 default, for example https://download.pytorch.org/whl/cu126 for NVIDIA GPUs) and pins everything
@@ -39,6 +42,7 @@ def torch_pins(constraints: str) -> dict[str, str]:
 
 
 def main() -> None:
+    """Install torch first (from PYTORCH_INDEX), then the project with every other pin from constraints.txt."""
     root = Path(__file__).resolve().parent.parent
     constraints = root / "deploy" / "constraints.txt"
     pins = torch_pins(constraints.read_text(encoding="utf-8"))

@@ -1,12 +1,15 @@
 """Build areas/berlin-outer-dense.yaml: densely populated Berlin OUTSIDE the S-Bahn Ring.
 
 Source: Berlin Umweltatlas "Einwohnerdichte 2023" (block level, open data, GDI Berlin WFS).
-Blocks with >= MIN_DENSITY inhabitants/ha and a residential structure type are buffered
+Blocks with >= --min-density inhabitants/ha and a residential structure type are buffered
 to join across streets (street margin ~30 m), the Ring polygon is subtracted, and small
 fragments are dropped. Writes only a config; makes no Mapillary calls and starts no work.
 
+Usage (needs network access to the Berlin WFS plus numpy, shapely and pyyaml):
+
     python scripts/build_dense_outer_area.py [--min-density 150] [--min-fragment-ha 5]
 """
+
 import argparse
 import json
 import math
@@ -19,59 +22,92 @@ from shapely import transform as shp_transform
 from shapely.geometry import mapping, shape
 from shapely.ops import unary_union
 
-WFS = ("https://gdi.berlin.de/services/wfs/ua_einwohnerdichte_2023?service=WFS&version=2.0.0"
-       "&request=GetFeature&typeNames=ua_einwohnerdichte_2023:einwohnerdichte2023"
-       "&outputFormat=application/json&srsName=EPSG:4326")
+WFS = (
+    "https://gdi.berlin.de/services/wfs/ua_einwohnerdichte_2023?service=WFS&version=2.0.0"
+    "&request=GetFeature&typeNames=ua_einwohnerdichte_2023:einwohnerdichte2023"
+    "&outputFormat=application/json&srsName=EPSG:4326"
+)
+# Metres per degree of longitude/latitude at Berlin (52.5 N): a flat local projection is accurate enough.
 KX, KY = 111320 * math.cos(math.radians(52.5)), 110574
 # Non-residential / low-density structure types are never wanted even if a block is dense.
-EXCLUDE = ("Commercial and industrial", "Non-residential", "Core area", "hospital", "Hospital",
-           "school", "School", "day care", "Villas", "Detached single-family", "Security and order",
-           "Other and miscellaneous")
+EXCLUDE = (
+    "Commercial and industrial",
+    "Non-residential",
+    "Core area",
+    "hospital",
+    "Hospital",
+    "school",
+    "School",
+    "day care",
+    "Villas",
+    "Detached single-family",
+    "Security and order",
+    "Other and miscellaneous",
+)
 
 
-def to_m(g):
-    return shp_transform(g, lambda a: np.column_stack(((a[:, 0] - 13.4) * KX, (a[:, 1] - 52.5) * KY)))
+def to_metres(geometry):
+    """Project lon/lat degrees to local metres around (13.4 E, 52.5 N) so buffers use real distances."""
+    return shp_transform(geometry, lambda a: np.column_stack(((a[:, 0] - 13.4) * KX, (a[:, 1] - 52.5) * KY)))
 
 
-def to_deg(g):
-    return shp_transform(g, lambda a: np.column_stack((a[:, 0] / KX + 13.4, a[:, 1] / KY + 52.5)))
+def to_degrees(geometry):
+    """Inverse of ``to_metres``."""
+    return shp_transform(geometry, lambda a: np.column_stack((a[:, 0] / KX + 13.4, a[:, 1] / KY + 52.5)))
+
+
+def round_coordinates(coords, digits=5):
+    """Round nested coordinate sequences to ``digits`` decimals (about 1 m) to keep the YAML small."""
+    if isinstance(coords[0], (int, float)):
+        return [round(x, digits) for x in coords]
+    return [round_coordinates(part, digits) for part in coords]
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--min-density', type=float, default=150)
-    ap.add_argument('--min-fragment-ha', type=float, default=5)
-    ap.add_argument('--ring', default='areas/berlin-ring.yaml')
-    ap.add_argument('--out', default='areas/berlin-outer-dense.yaml')
-    a = ap.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--min-density", type=float, default=150, help="minimum inhabitants per hectare")
+    parser.add_argument("--min-fragment-ha", type=float, default=5, help="drop fragments smaller than this")
+    parser.add_argument("--ring", default="areas/berlin-ring.yaml", help="area config whose polygon is subtracted")
+    parser.add_argument("--out", default="areas/berlin-outer-dense.yaml")
+    args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    ring_cfg = yaml.safe_load((root / a.ring).read_text(encoding='utf-8'))
-    ring = to_m(shape(ring_cfg['area']['geometry'])).buffer(0)
-    with urllib.request.urlopen(WFS, timeout=600) as r:
-        feats = json.load(r)['features']
+
+    ring_cfg = yaml.safe_load((root / args.ring).read_text(encoding="utf-8"))
+    ring = to_metres(shape(ring_cfg["area"]["geometry"])).buffer(0)
+    with urllib.request.urlopen(WFS, timeout=600) as response:
+        features = json.load(response)["features"]
+
     blocks = []
-    for f in feats:
-        p = f['properties']
-        if (p.get('ew_ha_2023') or 0) < a.min_density or any(x in (p.get('etypklar') or '') for x in EXCLUDE):
+    for feature in features:
+        props = feature["properties"]
+        too_sparse = (props.get("ew_ha_2023") or 0) < args.min_density
+        excluded_type = any(word in (props.get("etypklar") or "") for word in EXCLUDE)
+        if too_sparse or excluded_type:
             continue
-        blocks.append(to_m(shape(f['geometry'])))
-    joined = unary_union([b.buffer(60) for b in blocks]).buffer(-30).difference(ring)
-    parts = [g for g in getattr(joined, 'geoms', [joined]) if g.area >= a.min_fragment_ha * 1e4]
+        blocks.append(to_metres(shape(feature["geometry"])))
+
+    # Grow blocks by 60 m and shrink by 30 m so neighbouring blocks merge across streets.
+    joined = unary_union([block.buffer(60) for block in blocks]).buffer(-30).difference(ring)
+    min_area_m2 = args.min_fragment_ha * 1e4
+    parts = [g for g in getattr(joined, "geoms", [joined]) if g.area >= min_area_m2]
     area = unary_union(parts).simplify(10)
-    geom = to_deg(area)
-    geom = shape(json.loads(json.dumps(mapping(geom))))
-    geom = shape({'type': geom.geom_type, 'coordinates': json.loads(json.dumps(mapping(geom)['coordinates']))})
-    def rnd(c): return [round(x, 5) for x in c] if isinstance(c[0], (int, float)) else [rnd(x) for x in c]
-    gj = mapping(geom); gj = {'type': gj['type'], 'coordinates': rnd(gj['coordinates'])}
+    geom = to_degrees(area)
+
+    geojson = mapping(geom)
+    geojson = {"type": geojson["type"], "coordinates": round_coordinates(geojson["coordinates"])}
     cfg = dict(ring_cfg)
-    cfg['area'] = {'name': 'berlin-outer-dense', 'geometry': gj}
-    header = (f"# Densely populated Berlin OUTSIDE the S-Bahn Ring (>= {a.min_density:g} inhabitants/ha, residential\n"
-              "# block types only; fragments < %g ha dropped). Generated by scripts/build_dense_outer_area.py from\n"
-              "# Umweltatlas Einwohnerdichte 2023. Block-based, ~30 m street margin; NOT an official boundary.\n"
-              "# Adding this file maps nothing. See docs/AREAS.md.\n" % a.min_fragment_ha)
-    (root / a.out).write_text(header + yaml.safe_dump(cfg, sort_keys=False, default_flow_style=None, width=10**6), encoding='utf-8')
-    print(f"{a.out}: {geom.geom_type}, {len(getattr(geom, 'geoms', [geom]))} parts, {area.area/1e6:.1f} km2")
+    cfg["area"] = {"name": "berlin-outer-dense", "geometry": geojson}
+    header = (
+        f"# Densely populated Berlin OUTSIDE the S-Bahn Ring (>= {args.min_density:g} inhabitants/ha, residential\n"
+        f"# block types only; fragments < {args.min_fragment_ha:g} ha dropped). "
+        "Generated by scripts/build_dense_outer_area.py from\n"
+        "# Umweltatlas Einwohnerdichte 2023. Block-based, ~30 m street margin; NOT an official boundary.\n"
+        "# Adding this file maps nothing. See docs/AREAS.md.\n"
+    )
+    body = yaml.safe_dump(cfg, sort_keys=False, default_flow_style=None, width=10**6)
+    (root / args.out).write_text(header + body, encoding="utf-8")
+    print(f"{args.out}: {geom.geom_type}, {len(getattr(geom, 'geoms', [geom]))} parts, {area.area / 1e6:.1f} km2")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

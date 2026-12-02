@@ -1,3 +1,5 @@
+# Overlay for NVIDIA hosts: add after the base file, e.g.
+#   docker compose -f deploy/compose.yaml -f deploy/compose.gpu.yaml --profile workers up -d worker
 # NVIDIA Linux, or Windows Docker Desktop with WSL2/NVIDIA support.
 services:
   init:

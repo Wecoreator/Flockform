@@ -17,8 +17,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT = "dist/crawler-bundle.zip"
 
-# (directory, suffixes or None for all files, recurse)
+# Single files that are always included.
 ALLOWED_FILES = ("pyproject.toml", "README.md", "LICENSE", "deploy/constraints.txt", "docs/CRAWLER_DEPLOYMENT.md")
+# (directory, suffixes or None for all files, recurse)
 ALLOWED_TREES = (
     ("flockform", (".py", ".yaml"), True),
     ("areas", None, True),
@@ -28,6 +29,7 @@ EXCLUDED = "All .env files, tokens, model weights, virtual environments, source 
 
 
 def _is_clean(path: Path, relative: Path) -> bool:
+    """True for regular files that are neither bytecode caches nor .env files."""
     return path.is_file() and "__pycache__" not in relative.parts and not path.name.startswith(".env")
 
 
@@ -46,6 +48,7 @@ def collect_files(root: Path = ROOT) -> list[tuple[Path, str]]:
 
 
 def package(output: str | Path = DEFAULT_OUTPUT, root: Path = ROOT) -> Path:
+    """Write the zip (files plus manifest.json) and return its path."""
     files = collect_files(root)
     hashes = {name: hashlib.sha256(path.read_bytes()).hexdigest() for path, name in files}
     # Informational fingerprint (file names + hashes) that labels a release; it enforces nothing.
@@ -62,6 +65,7 @@ def package(output: str | Path = DEFAULT_OUTPUT, root: Path = ROOT) -> Path:
 
 
 def main() -> None:
+    """Command line entry point."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--output", default=DEFAULT_OUTPUT, help=f"zip path (default: {DEFAULT_OUTPUT})")
     package(parser.parse_args().output)

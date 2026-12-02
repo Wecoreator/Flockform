@@ -75,7 +75,7 @@ def environment_lock(path: str | Path, *, exclusive: bool):
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def extract_release(archive_path: str | Path, root: str | Path):
+def extract_release(archive_path: str | Path, root: str | Path) -> tuple[Path, dict]:
     """Verify a bundle against its manifest and extract it into ``root/releases/<id>``."""
     root = Path(root).resolve()
     with zipfile.ZipFile(archive_path) as archive:
@@ -141,6 +141,7 @@ def dependency_fingerprint(project: str | Path, index: str, interpreter: dict) -
 
 
 def runtime_environment(state: dict) -> dict:
+    """Environment for subprocesses: the release on PYTHONPATH, the venv first on PATH, no colour output."""
     env = os.environ.copy()
     project = Path(state["project"])
     env["PYTHONPATH"] = os.pathsep.join([str(project)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
@@ -346,7 +347,9 @@ def prepare(
             ' "Wrong source imports";'
             'print("Current release imports verified")'
         )
-        subprocess.run([str(python), "-c", verification], cwd=state["project"], env=runtime_environment(state), check=True)
+        subprocess.run(
+            [str(python), "-c", verification], cwd=state["project"], env=runtime_environment(state), check=True
+        )
         atomic_json(state_file, state)
     print("Release ready:", state["project"])
     print("No mapping or worker was started.")
@@ -387,6 +390,7 @@ main()
 
 
 def _run_json(state: dict, command: list[str], env: dict) -> dict:
+    """Run a command inside the release directory and parse its stdout as JSON."""
     return json.loads(subprocess.check_output(command, cwd=state["project"], env=env, text=True))
 
 
@@ -437,6 +441,7 @@ print(key(dict(config=cfg.model_dump(mode='json'),
 
 
 def worker_file(state: dict) -> Path:
+    """JSON file that records the PID of the background worker."""
     return Path(state["root"]) / ".runtime/worker.json"
 
 
@@ -492,6 +497,7 @@ def stop_worker(state: dict, *, timeout: float = 300) -> None:
 
 
 def load_state(root: str | Path) -> dict:
+    """Read the state written by ``prepare``; exit with a hint when nothing was prepared yet."""
     path = Path(root).expanduser().resolve() / ".runtime" / STATE_NAME
     if not path.exists():
         raise SystemExit(f"No prepared release under {path.parent.parent}; run prepare first")
@@ -505,12 +511,15 @@ def resolve_profile(profile: str) -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Command line: prepare, map, start, status and stop."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", default=DEFAULT_ROOT, help=f"host directory (default: {DEFAULT_ROOT})")
     commands = parser.add_subparsers(dest="command", required=True)
     prepare_cmd = commands.add_parser("prepare", help="extract a bundle and verify or install dependencies")
     prepare_cmd.add_argument("--bundle", required=True, help="zip from deploy/build_bundle.py")
-    prepare_cmd.add_argument("--install-dependencies", action="store_true", help="create/update the venv (workers stopped)")
+    prepare_cmd.add_argument(
+        "--install-dependencies", action="store_true", help="create/update the venv (workers stopped)"
+    )
     prepare_cmd.add_argument("--python", help="adopt an existing virtual environment's interpreter")
     prepare_cmd.add_argument("--torch-index", default=DEFAULT_TORCH_INDEX, help="torch wheel index (cpu or cuXXX)")
     map_cmd = commands.add_parser("map", help="map an area (Mapillary API + database), without starting a worker")
@@ -519,7 +528,9 @@ def build_parser() -> argparse.ArgumentParser:
     start_cmd = commands.add_parser("start", help="start a background worker")
     start_cmd.add_argument("--area", required=True, help="area ID printed by map")
     start_cmd.add_argument("--device", choices=["cpu", "cuda", "auto"], help="override the saved device policy")
-    start_cmd.add_argument("worker_args", nargs=argparse.REMAINDER, help="extra worker flags after --, e.g. -- --timings")
+    start_cmd.add_argument(
+        "worker_args", nargs=argparse.REMAINDER, help="extra worker flags after --, e.g. -- --timings"
+    )
     status_cmd = commands.add_parser("status", help="show the release, the worker and database progress")
     status_cmd.add_argument("--area")
     commands.add_parser("stop", help="gracefully stop the background worker")
@@ -527,6 +538,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> None:
+    """Dispatch the selected subcommand."""
     args = build_parser().parse_args(argv)
     root = Path(args.root).expanduser()
     if args.command == "prepare":

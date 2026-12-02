@@ -7,19 +7,24 @@ post-processing keep exactly their fp32 code paths.
 
 fp16 changes numerics. It is therefore part of the area's mapped config
 (`workers.precision`), never something a scheduling profile can switch on
-for an existing queue (see worker.run).
+for an existing queue (see ``runner.run``).
 """
+
 import functools
 import logging
 
 
 def _to_fp32(value):
+    """Recursively cast floating tensors in a model output back to fp32."""
     import torch
+
     if isinstance(value, torch.Tensor):
         return value.float() if value.is_floating_point() else value
     if isinstance(value, (list, tuple)):
         items = [_to_fp32(v) for v in value]
-        return type(value)(items) if not hasattr(value, '_fields') else type(value)(*items)
+        if hasattr(value, '_fields'):  # namedtuple
+            return type(value)(*items)
+        return type(value)(items)
     if isinstance(value, dict):
         # transformers ModelOutput is a dict subclass with attribute access
         for key in list(value.keys()):
@@ -28,9 +33,10 @@ def _to_fp32(value):
     return value
 
 
-def autocast_forward(module, device_type='cuda'):
+def autocast_forward(module, device_type: str = 'cuda'):
     """Run module.forward under fp16 autocast and return fp32 outputs."""
     import torch
+
     if getattr(module.forward, '_graffiti_fp16', False):
         return module
     original = module.forward
@@ -38,16 +44,17 @@ def autocast_forward(module, device_type='cuda'):
     @functools.wraps(original)
     def forward(*args, **kwargs):
         with torch.autocast(device_type, dtype=torch.float16):
-            out = original(*args, **kwargs)
-        return _to_fp32(out)
+            output = original(*args, **kwargs)
+        return _to_fp32(output)
 
+    # Marker (also checked by tests) so wrapping the same module twice is a no-op.
     forward._graffiti_fp16 = True
     module.forward = forward
     return module
 
 
-def models(service):
-    """The two models wrapped for fp16, from an initialized ingestion service."""
+def models(service) -> dict:
+    """The two models to wrap for fp16, from an initialized ingestion service."""
     found = {}
     proposals = getattr(service, 'proposal_stage', None)
     impl = getattr(proposals, '_impl', None)
@@ -60,7 +67,7 @@ def models(service):
     return found
 
 
-def apply(service, precision, device):
+def apply(service, precision: str, device) -> str:
     """Enable the requested precision. Returns what is actually in effect."""
     if precision == 'fp32':
         return 'fp32'

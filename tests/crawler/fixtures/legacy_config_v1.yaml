@@ -1,0 +1,188 @@
+debug: false
+save_config_snapshot: false
+
+# Relative paths resolve from this file's folder (v2/).
+in_dir: "../data/images"
+runs_root: "../runs"
+run_name:
+
+preprocessing:
+  preset: "clahe_illumination_denoise"
+  extra_steps: []
+  export_features: ["rgb", "lab", "hsv"]
+  resize_long_side: 1024
+  allow_upscale: false
+  clahe_clip_limit: 2.0
+  clahe_tile_grid_size: 8
+  illumination_blur_sigma: 35.0
+  # Set to 4 for ~20-30% faster preprocessing with near-identical RGB output.
+  # Validate downstream mask quality on local images before enabling in production.
+  illumination_downsample: 4
+  denoise_strength: 7
+
+proposals:
+  text_prompt: "graffiti. graffiti tag."
+  box_threshold: 0.20
+  text_threshold: 0.20
+  gdino_model_id: "IDEA-Research/grounding-dino-tiny"
+  gdino_revision: "a2bb814dd30d776dcf7e30523b00659f4f141c71"
+  gdino_use_fast: false
+
+  early_reject_use_geometry: true
+  early_reject_max_aspect_ratio: 10.0
+  early_reject_min_area_px: 64
+
+  use_clip_filter: true
+  clip_model_id: "openai/clip-vit-base-patch32"
+  clip_revision: "3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268"
+  clip_pos_texts:
+    - "graffiti"
+    - "graffiti tag"
+    - "street art"
+  clip_neg_texts:
+    - "plain wall"
+    - "brick wall"
+    - "door"
+    - "window"
+  clip_pos_prob_threshold: 0.35
+  clip_margin_over_neg: 0.05
+  clip_crop_pad_frac: 0.08
+  clip_batch_size: 8
+
+  nms_iou_threshold: 0.60
+  min_score_for_selection: 0.20
+  keep_topk: 4
+  huge_area_frac: 0.85
+  area_penalty_alpha: 0.35
+  huge_fallback_max_fragment_area_frac: 0.12
+
+  use_containment_suppress: true
+  contain_thr: 0.92
+  area_ratio_thr: 1.7
+  score_margin: 0.03
+  clip_delta_thr: 0.03
+
+  drop_edge_cutoff: true
+  edge_margin_frac: 0.01
+  edge_drop_max_area_frac: 0.08
+  edge_drop_min_side_frac: 0.10
+
+birefnet:
+  model_id: "ZhengPeng7/BiRefNet"
+  model_revision: "e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4"
+  device: "cuda"
+  threshold: 0.50
+  inference_base_size: 1024
+  inference_higher_size: 1280
+  # Experimental: evaluate a 512px mask first; suspicious dense masks escalate.
+  fast_path_enabled: true
+  fast_path_size: 512
+  fast_path_dense_area_fraction: 0.30
+  fallback_thresholds: [0.45, 0.40, 0.55, 0.60]
+  min_mask_area_fraction: 0.0005
+  max_mask_area_fraction: 0.80
+  max_component_count: 40
+  min_largest_component_fraction: 0.35
+  min_mean_fg_prob: 0.55
+  boundary_iou_delta: 0.02
+  min_boundary_iou: 0.55
+  min_stability_iou_same_resolution: 0.50
+  min_stability_iou_cross_resolution: 0.45
+  enable_soft_topology_accept: true
+  soft_accept_min_mean_fg_prob: 0.90
+  soft_accept_min_boundary_iou: 0.90
+  soft_accept_min_area_fraction: 0.01
+  enable_fragment_relax: true
+  fragment_relax_min_components: 10
+  fragment_relax_min_mean_fg_prob: 0.90
+  fragment_relax_min_largest_component_fraction: 0.22
+  size_multiple: 32
+  crop_padding_frac: 0.10
+  enable_post_segmentation_dedup: true
+  post_dedup_max_iou: 0.90
+  post_dedup_min_new_area_fraction: 0.08
+  # Final ink-quality gate: reject masks dominated by filled, near-convex
+  # walls/objects even when they have tiny holes or disconnected components.
+  reject_solid_object_masks: true
+  solid_min_solidity: 0.80
+  solid_min_area_fraction: 0.80
+  # Same-photo nested/comparable views can duplicate the same ink at IoU < .90.
+  post_dedup_containment_overlap: 0.80
+  post_dedup_containment_min_iou: 0.50
+  post_dedup_containment_max_area_ratio: 2.50
+  save_probability_npy: false
+  save_probability_png: true
+  save_per_crop_outputs: true
+
+postprocessing_cleanup:
+  enabled: true
+  remove_small_blobs: true
+  min_blob_area_px: 64
+  fill_small_holes: true
+  max_hole_area_px: 24
+  min_hole_compactness: 0.28
+  max_hole_aspect_ratio: 2.8
+  smooth_boundary: true
+  smooth_mode: "distance"
+  smooth_distance_sigma: 1.0
+  smooth_kernel_size: 3
+  smooth_iterations: 1
+  max_area_growth_ratio: 0.15
+  max_area_shrink_ratio: 0.35
+
+normalization:
+  enabled: true
+  canvas_size: 512
+  padding_px: 24
+  rotate_by_pca_major_axis: true
+  major_axis_target_degrees: 0.0
+  allow_180_flip: false
+  max_abs_rotation_degrees: 0.0
+  rotation_penalty_quadratic: 0.02
+  uncertainty_gate_enabled: true
+  uncertainty_min_pca_confidence: 0.30
+  resolve_180_flip: true
+  flip_margin: 0.06
+  flip_min_confidence: 0.12
+  flip_profile_bins: 64
+  flip_heuristic_weight: 1.0
+  flip_template_weight: 1.0
+  flip_template_profile: []
+  center_by_centroid: true
+  allow_upscale: true
+  antialias_downscale: true
+  downscale_blur_strength: 0.8
+  output_threshold: 0.5
+
+average_tag_force_deform:
+  enabled: false
+  pattern: "*__05_tag_normalized_mask.png"
+  canvas_size: 512
+  out_dir_name: "average_tag_force_deform"
+  deform_profile: "aggressive_safe_v2"
+  deform_log_every_iters: 40
+
+average_tag_weighted_graph:
+  enabled: true
+  sample_count: 50
+  canvas_size: 512
+  pattern: "*__05_tag_normalized_mask.png"
+  out_dir_name: "average_tag_weighted_graph"
+  selection_seed: 17
+  # Geolocation weights = floor + (1-floor)*exp(-distance_km/scale).
+  # The floor keeps every selected image's influence strictly positive.
+  distance_scale_km: 1.0
+  distance_weight_floor: 0.15
+  # Keep meaningful separate strokes, but not tiny fragments or dots.
+  seam_gap_px: 24
+  min_detached_length_px: 90
+  max_components: 8
+  detached_clearance_px: 6
+clip_gate:
+  enabled: true  # Set false to bypass only the extra pre-BiRefNet gate.
+  minimum_similarity: 0.20
+  minimum_margin: 0.02
+  batch_size: 8
+  allow_blank_wall_margin_override: true
+  additional_negative_texts:
+    - a photo of a street or bicycle track

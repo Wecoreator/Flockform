@@ -1,0 +1,81 @@
+# SCHEDULING PROFILE: only the workers: section is used, via
+#   flockform-crawl worker --area AREA --scheduling-profile areas/schedules/fast.yaml
+# The area: section is a placeholder that makes the file a valid Config.
+# Values were measured on production runs (see docs/CRAWLER.md). Precision must match the mapped area.
+
+# Approximate interior of Berlin's S-Bahn Ringbahn, NOT the motorway/A10 ring.
+# Hand-drawn WGS84 polygon through approximate Ringbahn station locations.
+# Straight chords are a practical sampling boundary, not an exact railway trace;
+# narrow strips near the railway may be included/excluded. No mapping is started
+# by adding this file. See docs/AREAS.md for limits and operation.
+area:
+  name: berlin-ring
+  geometry:
+    type: Polygon
+    coordinates:
+      - - [13.3899, 52.5489] # Gesundbrunnen
+        - [13.4134, 52.5493] # Schoenhauser Allee
+        - [13.4276, 52.5449] # Prenzlauer Allee
+        - [13.4377, 52.5400] # Greifswalder Strasse
+        - [13.4556, 52.5288] # Landsberger Allee
+        - [13.4648, 52.5240] # Storkower Strasse
+        - [13.4715, 52.5135] # Frankfurter Allee
+        - [13.4693, 52.5032] # Ostkreuz
+        - [13.4616, 52.4935] # Treptower Park
+        - [13.4557, 52.4738] # Sonnenallee
+        - [13.4423, 52.4692] # Neukoelln
+        - [13.4313, 52.4675] # Hermannstrasse
+        - [13.38535, 52.47076] # Tempelhof (Wikipedia station coordinates)
+        - [13.3650, 52.4755] # Suedkreuz
+        - [13.3527, 52.4798] # Schoeneberg
+        - [13.3437, 52.4780] # Innsbrucker Platz
+        - [13.3286, 52.4773] # Bundesplatz
+        - [13.3126, 52.4794] # Heidelberger Platz
+        - [13.2996, 52.4885] # Hohenzollerndamm
+        - [13.2907, 52.4967] # Halensee
+        - [13.2838, 52.5011] # Westkreuz
+        - [13.2836, 52.5074] # Messe Nord/ICC
+        - [13.2845, 52.5180] # Westend
+        - [13.2990, 52.5304] # Jungfernheide
+        - [13.3285, 52.5344] # Beusselstrasse
+        - [13.3438, 52.5362] # Westhafen
+        - [13.3663, 52.5427] # Wedding
+        - [13.3899, 52.5489]
+mapping:
+  selection_mode: coverage
+  additive: true
+  include_roads: false
+  minimum_capture_year: 2024
+  minimum_quality: 0.65
+  minimum_image_width: 1024
+  # One position/heading sampling pass WITHIN each sequence. No photo budgets,
+  # no heading-bin quota, no cross-sequence suppression or local recency window.
+  sample_spacing_m: 20
+  view_heading_tolerance_deg: 30
+  request_interval_seconds: 0.2
+processing:
+  resolution: 2048
+  high_resolution_crops: true
+  original_max_image_pixels: 40000000
+workers:
+  # Scheduling-only profile (no remap, no extraction change).
+  # Use: flockform-crawl worker --area AREA --scheduling-profile <this file> [--optimize-rate-limit]
+  device: cuda
+  max_gpu_processes: 1
+  download_threads: 8
+  cpu_workers: 4
+  pipeline_capacity: 6
+  persistence_workers: 8        # was 2: commits are latency-bound (~160 ms RTT), not DB load
+  max_batch_claim: 16
+  claim_batch: 4                # tasks leased per claim transaction
+  adaptive:
+    enabled: true
+    min_inflight: 2
+    max_inflight: 16            # was 12
+    sample_seconds: 5
+    cooldown_seconds: 15
+    max_memory_fraction: 0.80
+    min_available_memory_bytes: 2147483648
+    max_persist_backlog: 8      # commits WAITING for a writer (running ones no longer count)
+    max_cpu_backlog: 4
+  lease_seconds: 300

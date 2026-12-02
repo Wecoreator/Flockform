@@ -12,7 +12,7 @@ from flockform.config import BiRefNetStageConfig, ProposalStageConfig, load_pipe
 from flockform.storage.database import processing_version
 from flockform.storage.mapillary_storage import MapillaryOriginalStorage
 
-# graffiti-production's DB cache keys are these hashes. ReferencePipeline overrides both devices with
+# The crawler (flockform.crawler)'s DB cache keys are these hashes. ReferencePipeline overrides both devices with
 # its explicit device, so the shipped config must keep producing exactly SHIPPED_VERSION_CUDA0.
 # Never edit these constants to make a test pass: a change invalidates every cached extraction.
 SHIPPED_VERSION_CUDA0 = "08cd305ee7c8be7ac46d962fb3d083be86fc74771472988e7d84d0101dbccf4f"

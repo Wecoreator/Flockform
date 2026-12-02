@@ -1,6 +1,7 @@
 # Flockform
 
-Average graffiti tags for any point on a map, computed from geotagged photos.
+Average graffiti tags for any point on a map, computed from geotagged photos. A production
+crawler can collect those photos from Mapillary at city scale.
 
 [![CI](https://github.com/Wecoreator/Flockform/actions/workflows/ci.yml/badge.svg)](https://github.com/Wecoreator/Flockform/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -26,7 +27,10 @@ affiliation with or endorsement of its creators or content.
 1. **Ingestion (offline, GPU).** Geotagged photos go through a detector for graffiti
    (GroundingDINO), two CLIP checks, and BiRefNet segmentation. Each tag mask is cleaned,
    rotated, scaled onto a 512 x 512 canvas and thinned to a skeleton. Results are stored in
-   PostgreSQL/PostGIS.
+   PostgreSQL/PostGIS. Your own photos can be fed in through the library, or the
+   **crawler** (`flockform.crawler`) can find street-level photos on Mapillary for an area,
+   queue them in PostgreSQL, and run disposable GPU workers that ingest them. Source photos
+   are never stored.
 2. **Export.** Only the tag masks, skeletons and colours, with photo positions rounded to
    about 11 m, are written to static JSON files.
 3. **Selection (browser).** For a pin, the nearest photos within 10 km are found, all their
@@ -44,8 +48,11 @@ The full description, with parameters and limitations, is in
 ```mermaid
 flowchart LR
     subgraph private["Private, offline"]
-        P[Geotagged photos] --> I["Ingestion<br/>GroundingDINO, CLIP, BiRefNet<br/>(GPU)"]
+        MP[Mapillary] --> CR["Crawler<br/>area, mapping, task queue,<br/>workers (flockform-crawl)"]
+        CR --> I["Ingestion<br/>GroundingDINO, CLIP, BiRefNet<br/>(GPU)"]
+        P[Your own photos] --> I
         I --> DB[("PostgreSQL / PostGIS")]
+        CR <-->|"task queue"| DB
         DB --> X["flockform-export"]
     end
     X -- "masks, skeletons,<br/>rounded coordinates" --> S["Static files<br/>GitHub Pages"]
@@ -97,7 +104,8 @@ editing workflows and PyCharm notes.
 ### d) Build your own data set (GPU and PostGIS)
 
 The GPU ingestion code is a library, not a command. Use `flockform.ingestion` as a library from
-your own worker, which feeds it photos and stores the results in PostgreSQL/PostGIS:
+your own worker, which feeds it photos and stores the results in PostgreSQL/PostGIS (or use the
+crawler in e below, which is such a worker for Mapillary photos):
 
 ```bash
 pip install -e ".[ingestion]"
@@ -106,6 +114,31 @@ cp .env.example .env                  # set DATABASE_URL (PostgreSQL with PostGI
 
 See [docs/INGESTION.md](docs/INGESTION.md) for the API and a usage example, and
 [docs/DATABASE.md](docs/DATABASE.md) for the schema and backups.
+
+### e) Crawl Mapillary for an area (GPU, PostGIS and a Mapillary token)
+
+The crawler maps an area (`areas/*.yaml`), queues the selected photos in PostgreSQL and runs
+workers that lease tasks and ingest them. It is also deployable with Docker:
+
+```bash
+pip install -e ".[crawler,monitor]"
+cp .env.example .env     # set DATABASE_URL and MAPILLARY_ACCESS_TOKEN
+flockform-crawl init
+flockform-crawl map --config areas/pilot.example.yaml --max-tasks 0   # no GPU needed; prints the area id
+flockform-crawl worker --area walking-pilot --device cuda --limit 10  # then drop --limit
+flockform-crawl status --watch
+```
+
+```bash
+# the same with Docker (GPU: add -f deploy/compose.gpu.yaml to every command)
+docker compose -f deploy/compose.yaml build
+AREA_CONFIG=../areas/pilot.example.yaml docker compose -f deploy/compose.yaml --profile mapping run --rm map
+AREA_NAME=walking-pilot docker compose -f deploy/compose.yaml --profile workers up -d worker
+```
+
+How it works: [docs/CRAWLER.md](docs/CRAWLER.md). Deploying workers (Docker CPU, Docker GPU,
+any Linux GPU host): [docs/CRAWLER_DEPLOYMENT.md](docs/CRAWLER_DEPLOYMENT.md). The shipped areas
+and how to write your own: [docs/AREAS.md](docs/AREAS.md).
 
 ## Updating data and deploying
 
@@ -119,6 +152,20 @@ In the GitHub repository, set **Settings, Pages, Source** to **GitHub Actions**.
 builds and deploys changes pushed to `master`. Build variables (`FLOCKFORM_BASE`, `FLOCKFORM_DEMO`) and
 the full update loop are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
+## Documentation
+
+| Guide | Contents |
+| --- | --- |
+| [docs/ALGORITHM.md](docs/ALGORITHM.md) | The synthesis algorithm, parameters and limitations. |
+| [docs/INGESTION.md](docs/INGESTION.md) | The GPU ingestion library. |
+| [docs/DATABASE.md](docs/DATABASE.md) | PostgreSQL/PostGIS schema, roles and backups. |
+| [docs/CRAWLER.md](docs/CRAWLER.md) | The Mapillary crawler: mapping, task queue, workers, monitoring, CLI. |
+| [docs/CRAWLER_DEPLOYMENT.md](docs/CRAWLER_DEPLOYMENT.md) | Deploying crawler workers: Docker CPU and GPU, any Linux GPU host. |
+| [docs/AREAS.md](docs/AREAS.md) | The shipped areas, additive coverage and writing a new area. |
+| [docs/CRAWLER_TIMINGS.md](docs/CRAWLER_TIMINGS.md) | Measuring a running worker. |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Exporting data and deploying the website. |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Working on the code, tests and linting. |
+
 ## Project layout
 
 ```
@@ -129,6 +176,12 @@ flockform/              Python package
     stages/               preprocessing, proposals (GroundingDINO, CLIP), clip_gate,
                           segmentation and birefnet (BiRefNet), cleanup, normalization,
                           mask_filter, device selection
+  crawler/                Mapillary crawler (needs the "crawler" extra; CLI: flockform-crawl)
+    cli.py, config.py     the command line and the area config
+    discovery/            mapping: coverage tiles, view selection, additive reuse
+    worker/               task leasing, staged GPU pipeline, adaptive admission, supervisor
+    monitoring/           status, dashboard API, terminal monitor (the "monitor" extra)
+    db.py, schema.py      the crawler PostgreSQL schema and queue
   masks/                  skeleton and tag metrics (pure numpy/OpenCV, shared)
   storage/                PostgreSQL/PostGIS: schema, extraction store, original assets, EXIF
   synthesis/              location-weighted synthesis: service, CLI, graph code, browser recipe
@@ -137,8 +190,11 @@ web/                    website (Vite, React, MapLibre, TypeScript)
   src/data.ts             coverage grid and candidate selection
   src/synth/              Web Worker that runs the Python synthesis in Pyodide
   demo-data/              demo data so the site works without a database
+areas/                  crawler area configs (berlin, berlin-ring, neukoelln, ...) and schedules/
+deploy/                 crawler deployment: Dockerfile, Compose files, bundle builder, host setup
+scripts/                build_dense_outer_area.py, generator for an area config
 docs/                   documentation
-tests/                  pytest suite
+tests/                  pytest suite (tests/crawler/ for the crawler)
 ```
 
 ## Privacy

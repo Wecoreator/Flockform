@@ -13,6 +13,7 @@ import numpy as np
 from .graph_inputs import graph_from_mask
 from .weighted_graph import synthesize_weighted_graph
 
+
 def render_png(payload: dict, progress=None, preview=None) -> bytes:
     """Render the final average tag PNG from a server snapshot.
 

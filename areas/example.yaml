@@ -1,0 +1,47 @@
+area:
+  name: berlin
+  bbox: [13.088, 52.338, 13.762, 52.675]
+  # Alternatively: geometry: {type: Polygon, coordinates: [...]}
+mapping:
+  selection_mode: coverage
+  additive: true
+  # Mapillary walking sequences are primary; OSM is an optional street-gap layer.
+  include_roads: false
+  cell_degrees: 0.008
+  sample_spacing_m: 20
+  corridor_m: 30
+  max_sequence_gap_m: 60
+  minimum_quality: 0.5
+  minimum_capture_year: 2022
+  max_pages_per_cell: 20
+  request_interval_seconds: 0.2
+  # No total-photo budgets. Preserve separate sequences and changed headings.
+  view_heading_tolerance_deg: 30
+  minimum_image_width: 1024
+  road_query_url: https://overpass-api.de/api/interpreter
+processing:
+  resolution: 2048
+  high_resolution_crops: true
+  min_sharpness: 50
+  max_exposure_fraction: 0.4
+  max_image_bytes: 33554432
+  max_image_pixels: 40000000
+workers:
+  # Staged pipeline: one model owner; these bound CPU work and ALL in-flight images.
+  cpu_workers: 2
+  pipeline_capacity: 4
+  persistence_workers: 2
+  adaptive:
+    enabled: true
+    min_inflight: 2
+    max_inflight: 12 # Also capped by max_batch_claim.
+  device: auto
+  download_threads: 8
+  prefetch: 4
+  lease_seconds: 180
+  max_attempts: 5
+  cpu_threads: 4
+  max_gpu_processes: 4
+  max_batch_claim: 8
+  gpu_memory_fraction: 0.85
+  idle_exit_seconds: 120

@@ -1,0 +1,11 @@
+# Small first-deployment example. Location is configuration, not application code.
+area:
+  name: walking-pilot
+  bbox: [13.416, 52.496, 13.423, 52.501]
+mapping:
+  include_roads: false
+  cell_degrees: 0.005
+  sample_spacing_m: 20
+workers:
+  device: auto
+  max_gpu_processes: 2

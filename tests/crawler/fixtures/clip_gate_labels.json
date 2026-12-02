@@ -1,0 +1,20 @@
+{
+  "scope": "Small development sample, not held-out accuracy evaluation. Timings are previously recorded native BiRefNet CPU segmentation totals, not per-crop/GPU timings.",
+  "images": [
+    {"image_id": "232072662582477", "segmentation_seconds": 325.6, "crops": [
+      {"index": 0, "review_group": "graffiti_present_bad_mask"},
+      {"index": 1, "review_group": "protected_positive"},
+      {"index": 2, "review_group": "graffiti_present_bad_mask"},
+      {"index": 3, "review_group": "graffiti_present_bad_mask"}
+    ]},
+    {"image_id": "2216729715350627", "segmentation_seconds": 143.4, "crops": [
+      {"index": 0, "review_group": "hard_negative"},
+      {"index": 1, "review_group": "graffiti_present_bad_mask"}
+    ]},
+    {"image_id": "1080354196636947", "segmentation_seconds": 344.0, "crops": [
+      {"index": 0, "review_group": "hard_negative"},
+      {"index": 1, "review_group": "hard_negative"},
+      {"index": 2, "review_group": "hard_negative"}
+    ]}
+  ]
+}

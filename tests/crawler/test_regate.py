@@ -7,8 +7,13 @@ import numpy as np
 import pytest
 
 from flockform import config_path
-from flockform.config import (NEGATIVE_TEXTS, POSITIVE_TEXTS, RECOMMENDED_HARD_NEGATIVE_TEXTS, GateConfig,
-                              load_pipeline_config)
+from flockform.config import (
+    NEGATIVE_TEXTS,
+    POSITIVE_TEXTS,
+    RECOMMENDED_HARD_NEGATIVE_TEXTS,
+    GateConfig,
+    load_pipeline_config,
+)
 from flockform.crawler.regate import apply_rejections, hard_negative_rejections
 
 FIXTURE = Path(__file__).parent / "fixtures" / "hard_negative_features.json"

@@ -24,7 +24,7 @@ from __future__ import annotations
 import io
 import json
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import numpy as np
 
@@ -83,7 +83,7 @@ def apply_rejections(conn, rejections: list[dict], config: GateConfig) -> int:
     """Mark the tags unusable and log each change on its extraction, in one transaction."""
     if not rejections:
         return 0
-    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    stamp = datetime.now(UTC).isoformat(timespec="seconds")
     by_photo: dict[int, list[dict]] = {}
     for r in rejections:
         by_photo.setdefault(r["photo_id"], []).append(

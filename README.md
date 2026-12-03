@@ -61,15 +61,15 @@ a mask on a 512 x 512 canvas, so that tags from different photos can be compared
 
 ```mermaid
 flowchart TB
-    A{"Same SHA-256 and<br/>processing version?"} -- yes --> Z[Reuse stored result]
-    A -- no --> B[Preprocess]
-    B --> C["Proposals: GroundingDINO<br/>+ CLIP filter 1 + box selection"]
-    C --> D["CLIP gate 2<br/>on padded crops"]
-    D --> E["BiRefNet<br/>segmentation cascade"]
-    E --> F[Cleanup]
-    F --> G["Normalize to 512 x 512<br/>+ mask quality gates"]
-    G --> H["Skeleton, stroke width,<br/>colour, usable check"]
-    H --> I[("PostgreSQL / PostGIS")]
+    A{"`Same SHA-256 and processing version?`"} -- yes --> Z["`Reuse stored result`"]
+    A -- no --> B["`Preprocess`"]
+    B --> C["`Proposals: GroundingDINO + CLIP filter 1 + box selection`"]
+    C --> D["`CLIP gate 2 on padded crops`"]
+    D --> E["`BiRefNet segmentation cascade`"]
+    E --> F["`Cleanup`"]
+    F --> G["`Normalize to 512 x 512 + mask quality gates`"]
+    G --> H["`Skeleton, stroke width, colour, usable check`"]
+    H --> I[("`PostgreSQL / PostGIS`")]
 ```
 
 1. **Identity and caching.** A photo is identified by the SHA-256 of its bytes and stored
@@ -145,14 +145,14 @@ and mask helpers live in `flockform/masks/`.
 
 ```mermaid
 flowchart TB
-    A["Pin + sample count N"] --> B["Snap pin, pick N nearest photos,<br/>collect their tags"]
-    B --> C["Distance weights"]
-    C --> D["Skeleton to graph, per tag"]
-    D --> E["Left / middle / right<br/>descriptors and votes"]
-    E --> F["Splice three donors<br/>into one graph"]
-    F --> G["Force field from all inputs,<br/>relax the graph"]
-    G --> H["Topology clean-up"]
-    H --> I["Render: stroke width,<br/>colour, PNG"]
+    A["`Pin + sample count N`"] --> B["`Snap pin, pick N nearest photos, collect their tags`"]
+    B --> C["`Distance weights`"]
+    C --> D["`Skeleton to graph, per tag`"]
+    D --> E["`Left / middle / right descriptors and votes`"]
+    E --> F["`Splice three donors into one graph`"]
+    F --> G["`Force field from all inputs, relax the graph`"]
+    G --> H["`Topology clean-up`"]
+    H --> I["`Render: stroke width, colour, PNG`"]
 ```
 
 1. **Snap the pin.** The pin moves to the centre of a cell of about 10 m, so all pins in one

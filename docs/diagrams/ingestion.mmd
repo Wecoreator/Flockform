@@ -1,0 +1,10 @@
+flowchart TB
+    A{"Same SHA-256 and<br/>processing version?"} -- yes --> Z[Reuse stored result]
+    A -- no --> B[Preprocess]
+    B --> C["Proposals: GroundingDINO<br/>+ CLIP filter 1 + box selection"]
+    C --> D["CLIP gate 2<br/>on padded crops"]
+    D --> E["BiRefNet<br/>segmentation cascade"]
+    E --> F[Cleanup]
+    F --> G["Normalize to 512 x 512<br/>+ mask quality gates"]
+    G --> H["Skeleton, stroke width,<br/>colour, usable check"]
+    H --> I[("PostgreSQL / PostGIS")]

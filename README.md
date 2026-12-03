@@ -59,18 +59,7 @@ staged `IngestionService` (`flockform/ingestion/service.py`). The stages are in
 `flockform/ingestion/stages/`. The goal is to find every tag in a photo and reduce each one to
 a mask on a 512 x 512 canvas, so that tags from different photos can be compared directly.
 
-```mermaid
-flowchart TB
-    A{"`Same SHA-256 and processing version?`"} -- yes --> Z["`Reuse stored result`"]
-    A -- no --> B["`Preprocess`"]
-    B --> C["`Proposals: GroundingDINO + CLIP filter 1 + box selection`"]
-    C --> D["`CLIP gate 2 on padded crops`"]
-    D --> E["`BiRefNet segmentation cascade`"]
-    E --> F["`Cleanup`"]
-    F --> G["`Normalize to 512 x 512 + mask quality gates`"]
-    G --> H["`Skeleton, stroke width, colour, usable check`"]
-    H --> I[("`PostgreSQL / PostGIS`")]
-```
+<p align="center"><img src="docs/diagrams/ingestion.png" alt="Ingestion flowchart: from photo to tag skeleton" width="380"></p>
 
 1. **Identity and caching.** A photo is identified by the SHA-256 of its bytes and stored
    once, byte for byte. The `processing_version` is a hash of the algorithm version and of
@@ -143,17 +132,7 @@ Synthesis runs in the visitor's browser. Selection is implemented twice, in Type
 uses only numpy, OpenCV and Pillow, so the same modules run natively and in Pyodide. Skeleton
 and mask helpers live in `flockform/masks/`.
 
-```mermaid
-flowchart TB
-    A["`Pin + sample count N`"] --> B["`Snap pin, pick N nearest photos, collect their tags`"]
-    B --> C["`Distance weights`"]
-    C --> D["`Skeleton to graph, per tag`"]
-    D --> E["`Left / middle / right descriptors and votes`"]
-    E --> F["`Splice three donors into one graph`"]
-    F --> G["`Force field from all inputs, relax the graph`"]
-    G --> H["`Topology clean-up`"]
-    H --> I["`Render: stroke width, colour, PNG`"]
-```
+<p align="center"><img src="docs/diagrams/synthesis.png" alt="Synthesis flowchart: from skeletons to one average tag" width="300"></p>
 
 1. **Snap the pin.** The pin moves to the centre of a cell of about 10 m, so all pins in one
    cell give the same result.

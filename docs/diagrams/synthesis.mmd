@@ -1,0 +1,9 @@
+flowchart TB
+    A["Pin + sample count N"] --> B["Snap pin, pick N nearest photos,<br/>collect their tags"]
+    B --> C["Distance weights"]
+    C --> D["Skeleton to graph, per tag"]
+    D --> E["Left / middle / right<br/>descriptors and votes"]
+    E --> F["Splice three donors<br/>into one graph"]
+    F --> G["Force field from all inputs,<br/>relax the graph"]
+    G --> H["Topology clean-up"]
+    H --> I["Render: stroke width,<br/>colour, PNG"]

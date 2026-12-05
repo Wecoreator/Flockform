@@ -164,8 +164,9 @@ class Controller:
         """Re-evaluate limits; return True if a new sample was taken.
 
         Samples are rate-limited by ``sample_seconds``. ``starvation`` is the
-        fraction of time the GPU owner waited for input, ``completed`` the
-        running count of finished images.
+        fraction of time the GPU owner waited for input (``stages.pump`` counts
+        waiting on commits only while the commit buffer is not full),
+        ``completed`` the running count of finished images.
         """
         now = self.clock()
         if now - self.last_sample < self.cfg.sample_seconds:
@@ -194,7 +195,7 @@ class Controller:
         memory_known = "memory_fraction" in resources
         memory_pressure = memory_known and not memory_ok
         cpu_pressure = not cpu_ok and "cpu" in self.smoothed
-        db_pressure = backlog(queues, "persist") >= self.cfg.max_persist_backlog
+        db_pressure = self.commit_buffer_full(queues)
         if memory_known:
             self.pressure = memory_pressure
         previous = self.capacity, self.cpu_limit, self.io_limit, self.persist_limit
@@ -226,7 +227,11 @@ class Controller:
             and cpu_ok
             and self.smoothed.get("starvation", 0) > 0.15
             and self.smoothed.get("gpu_ready", 0) < self.cfg.target_gpu_ready
-            and queues.get("upstream", 0) > 0
+            and (
+                queues.get("upstream", 0) > 0
+                # Idle while commits drain counts only with room in the buffer.
+                or (queues.get("persist", 0) > 0 and not db_pressure)
+            )
         ):
             self.capacity = min(self.maximum, self.capacity + 1)
             if queues.get("io_waiting", 0):
@@ -249,11 +254,19 @@ class Controller:
             )
         return True
 
+    def commit_buffer_full(self, queues) -> bool:
+        """Whether ``max_persist_backlog`` commits already wait for a writer.
+
+        Images in the persist lane sit in the pump's commit buffer rather than
+        in GPU capacity; once it is full, no new image is admitted.
+        """
+        return backlog(queues, "persist") >= self.cfg.max_persist_backlog
+
     def admit(self, queues) -> bool:
         """Whether a new image may be claimed given current backlogs."""
         return (
             not self.pressure
-            and backlog(queues, "persist") < self.cfg.max_persist_backlog
+            and not self.commit_buffer_full(queues)
             and backlog(queues, "cpu") < self.cfg.max_cpu_backlog
         )
 

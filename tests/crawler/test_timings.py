@@ -128,7 +128,43 @@ def test_timing_mode_preserves_stage_results_queues_and_restores_wrappers(capsys
     assert stages.advance is original
     assert t.latest["completed"] == 3 and t.latest["window_completed"] == 1
     assert _stage.get() is None
-    assert "[TIMINGS]" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "[TIMINGS]" in output
+    assert set(t.latest["gpu"]) == {
+        "gpu.busy_fraction",
+        "gpu.idle.starved_upstream",
+        "gpu.idle.blocked_on_persist",
+        "gpu.idle.no_work",
+    }
+    assert "gpu.busy_fraction" in output and "gpu.idle.no_work" in output
+
+
+def test_gpu_rows_report_window_deltas_of_cumulative_pump_counters():
+    output = []
+    t = Timings(output=lambda text, **kwargs: output.append(text))
+
+    def pump_metrics(elapsed, busy, starved, blocked, idle):
+        t.gpu(
+            dict(
+                pump_elapsed_seconds=elapsed,
+                gpu_busy_seconds=busy,
+                gpu_idle_seconds=dict(starved_upstream=starved, blocked_on_persist=blocked, no_work=idle),
+            )
+        )
+
+    t.gpu({"completed": 0})  # metrics without GPU counters are ignored
+    pump_metrics(10, 4, 3, 2, 1)
+    t.record("example", 0.1)
+    t.report()
+    assert t.latest["gpu"]["gpu.busy_fraction"] == dict(fraction=0.4, total_s=4)
+    assert t.latest["gpu"]["gpu.idle.starved_upstream"] == dict(fraction=0.3, total_s=3)
+    pump_metrics(20, 12, 3, 4, 1)
+    t.record("example", 0.1)
+    t.report()
+    assert t.latest["gpu"]["gpu.busy_fraction"] == dict(fraction=0.8, total_s=8)
+    assert t.latest["gpu"]["gpu.idle.blocked_on_persist"] == dict(fraction=0.2, total_s=2)
+    assert t.latest["gpu"]["gpu.idle.no_work"] == dict(fraction=0.0, total_s=0)
+    assert "gpu.idle.blocked_on_persist" in output[-1]
 
 
 def test_context_restores_wrappers_after_failure():

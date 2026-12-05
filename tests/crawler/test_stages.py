@@ -1,5 +1,5 @@
 import time
-from threading import Event, Lock, get_ident
+from threading import Event, Lock, Thread, get_ident
 from types import SimpleNamespace
 
 import pytest
@@ -53,7 +53,8 @@ def test_gpu_overlaps_source_download_and_postprocessing_with_bounded_admission(
     )
     assert result["completed"] == 3
     assert len(gpu_calls) == 6 and sorted(closed) == [0, 1, 2]
-    assert max(r["pending"] for r in reports) <= 2
+    # Capacity bounds images outside the commit buffer; the buffer is bounded separately.
+    assert max(r["pending"] - r["commit_buffer"] for r in reports) <= 2
     assert set(result["stage_seconds"]) >= {"detect", "segment", "source", "finish", "persist"}
 
 
@@ -177,3 +178,152 @@ def test_slow_persistence_does_not_take_the_only_download_thread():
         claim, capacity=2, cpu_threads=1, io_threads=1, persistence_threads=1, idle_seconds=0.1, stop=Event(), limit=2
     )
     assert result["completed"] == 2
+
+
+def test_pump_keeps_claiming_while_commits_wait_in_a_non_full_buffer():
+    """A committing image holds no GPU slot: capacity 1 still admits the next image."""
+    second_detected = Event()
+    claims = []
+
+    def image(index):
+        yield "persist" if index == 0 else "detect"
+        if index == 0:
+            assert second_detected.wait(3), "A pending commit blocked admission of the next image"
+            return True
+        second_detected.set()
+        yield "persist"
+        return True
+
+    def claim():
+        index = len(claims)
+        claims.append(index)
+        return image(index)
+
+    result = pump(
+        claim, capacity=1, cpu_threads=1, io_threads=1, persistence_threads=1, idle_seconds=0.1, stop=Event(), limit=2
+    )
+    assert result["completed"] == 2 and claims == [0, 1]
+
+
+def test_pump_stops_claiming_when_the_commit_buffer_is_full():
+    """Without a controller the buffer holds 2 waiting commits per writer."""
+    release, stop = Event(), Event()
+    claims, reports, seen = [], [], []
+
+    def image():
+        yield "persist"
+        assert release.wait(5)
+        return True
+
+    def claim():
+        claims.append(True)
+        return image()
+
+    def check():
+        deadline = time.monotonic() + 3
+        while len(claims) < 3 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        time.sleep(0.3)  # would-be extra claims have time to happen
+        seen.append(len(claims))
+        stop.set()
+        release.set()
+
+    checker = Thread(target=check)
+    checker.start()
+    result = pump(
+        claim,
+        capacity=1,
+        cpu_threads=1,
+        io_threads=1,
+        persistence_threads=1,
+        idle_seconds=0.1,
+        stop=stop,
+        metrics=reports.append,
+    )
+    checker.join()
+    # One commit running on the single writer, two waiting: the buffer is full.
+    assert seen == [3]
+    assert result["completed"] == len(claims) == 3
+    assert any(r["commit_buffer_full"] and r["commit_buffer"] == 3 for r in reports)
+
+
+def test_gpu_busy_and_idle_causes_are_accounted():
+    claims, reports = [], []
+
+    def image():
+        yield "download"
+        time.sleep(0.3)  # GPU waits for input: starved_upstream
+        yield "detect"
+        time.sleep(0.2)  # GPU busy
+        yield "persist"
+        time.sleep(0.3)  # nothing on its way, image committing: blocked_on_persist
+        return True
+
+    def claim():
+        claims.append(True)
+        return image() if len(claims) == 1 else None
+
+    result = pump(
+        claim, capacity=2, cpu_threads=1, io_threads=1, idle_seconds=0.3, stop=Event(), metrics=reports.append
+    )
+    idle = result["gpu_idle_seconds"]
+    assert set(idle) == {"starved_upstream", "blocked_on_persist", "no_work"}
+    assert 0.25 <= idle["starved_upstream"] < 0.6
+    assert 0.25 <= idle["blocked_on_persist"] < 0.6
+    assert idle["no_work"] >= 0.25  # after the commit, until idle_seconds ends the pump
+    assert result["gpu_busy_seconds"] >= 0.2
+    assert result["gpu_busy_seconds"] + sum(idle.values()) <= result["elapsed_seconds"] + 0.01
+    assert result["gpu_busy_fraction"] == pytest.approx(
+        result["gpu_busy_seconds"] / result["elapsed_seconds"], abs=0.02
+    )
+    assert 0 < result["gpu_busy_fraction"] < 1
+    last = reports[-1]
+    assert 0 <= last["gpu_busy_fraction"] <= 1
+    assert set(last["gpu_idle_seconds"]) == set(idle)
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_waiting_on_commits_is_starvation_only_with_room_in_the_buffer(full):
+    seen, claims = [], []
+
+    class Controller:
+        capacity, cpu_limit, io_limit, persist_limit = 2, 1, 1, 1
+
+        def update(self, pressure, *, starvation, completed):
+            if pressure["persist"]:
+                seen.append(starvation)
+            return False
+
+        def commit_buffer_full(self, pressure):
+            return full and pressure["persist"] > 0
+
+        def admit(self, pressure):
+            return True
+
+        def snapshot(self):
+            return dict(pipeline_capacity=self.capacity)
+
+    def image():
+        yield "persist"
+        time.sleep(0.4)
+        return True
+
+    def claim():
+        claims.append(True)
+        return image() if len(claims) == 1 else None
+
+    result = pump(
+        claim,
+        capacity=2,
+        cpu_threads=1,
+        io_threads=1,
+        persistence_threads=1,
+        idle_seconds=0.1,
+        stop=Event(),
+        controller=Controller(),
+    )
+    assert result["gpu_idle_seconds"]["blocked_on_persist"] >= 0.3
+    if full:
+        assert seen[-1] < 0.2
+    else:
+        assert seen[-1] > 0.5

@@ -190,6 +190,7 @@ def test_controller_integrates_with_pump_and_drains_after_memory_backoff():
         metrics=metrics,
     )
     assert result["completed"] == len(claimed) == 8
-    assert max(r["pending"] for r in reports) <= 4
+    # Commits waiting in the commit buffer do not hold GPU capacity.
+    assert max(r["pending"] - r["commit_buffer"] for r in reports) <= 4
     assert max(r["pipeline_capacity"] for r in reports) > 2
     assert any(r["admission_paused"] for r in reports)

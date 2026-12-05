@@ -143,7 +143,10 @@ class IngestionService:
                     self.store.ensure_photo(image_path, original)
                 with timed_action(logger, f"clear previous masks for {image_path.name}"):
                     self.artifacts.clear_previous_masks(image_root, image_path.stem)
-                yield 'setup'
+                if self.preprocessing_stage is None:
+                    # Model loading belongs to the GPU owner; once loaded (also for
+                    # forks sharing the owner's stages) skip the empty GPU queue pass.
+                    yield 'setup'
                 self._initialize_stages()
                 with self._progress(total=5, desc=f"Extract {image_path.name[:24]}", unit="stage",
                                     position=0, leave=False) as progress:
@@ -296,13 +299,20 @@ class IngestionService:
                 preproc_features=pre.features,
             )
             self.artifacts.write_preprocessing(image_root, ctx)
+            # Detector preprocessing (resize, normalise, tokens) stays off the GPU owner.
+            staged_detector = isinstance(self.proposal_stage, BoundingBoxStage)
+            detector_inputs = self.proposal_stage.prepare(ctx.preprocessed_rgb) if staged_detector else None
         if progress is not None:
             progress.update()
             progress.set_postfix_str("Detecting", refresh=True)
 
         yield 'detect'
         with timed_action(logger, f"detect proposals for {image_path.name}"):
-            proposals = self.proposal_stage.run(ctx.preprocessed_rgb)
+            if staged_detector:
+                # GPU forwards in 'detect' steps; CLIP filter crops in a CPU step between.
+                proposals = yield from self.proposal_stage.run_steps(detector_inputs)
+            else:
+                proposals = self.proposal_stage.run(ctx.preprocessed_rgb)
             self.artifacts.write_proposals(image_root, ctx, proposals)
             if self.crop_sink is not None and self.segmentation_source_loader is None:
                 h, w = ctx.preprocessed_rgb.shape[:2]
@@ -333,11 +343,12 @@ class IngestionService:
             progress.update()
             progress.set_postfix_str("Segmenting", refresh=True)
 
-        yield 'segment'
+        yield 'crops'
         with timed_action(logger, f"segment {len(proposals.boxes_xyxy)} crops for {image_path.name}"):
             kwargs = {} if native_source is None else dict(crop_source_rgb=native_source, crop_callback=self.crop_sink)
-            # Per-crop: BiRefNet forwards stay on the GPU stage; mask evaluation
-            # yields 'evaluate' so staged workers run it on a CPU thread.
+            # CPU step first: native crop extraction, crop sink and CLIP gate
+            # letterboxing. The gate's CLIP and BiRefNet forwards then yield
+            # 'segment' (GPU); mask evaluation yields 'evaluate' (CPU thread).
             seg_raw = yield from self.segmentation_stage.run_steps(ctx.preprocessed_rgb, proposals, **kwargs)
             self.artifacts.write_segmentation(image_root, ctx, seg_raw)
         if progress is not None:

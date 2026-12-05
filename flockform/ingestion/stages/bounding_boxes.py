@@ -61,9 +61,23 @@ class BoundingBoxStage:
         )
 
     def run(self, image_rgb_uint8: np.ndarray) -> Any:
+        self._check(image_rgb_uint8)
+        return self._impl.propose(image_rgb_uint8)
+
+    def prepare(self, image_rgb_uint8: np.ndarray) -> Any:
+        """CPU step: detector preprocessing for ``run_steps``."""
+        self._check(image_rgb_uint8)
+        return self._impl.prepare(image_rgb_uint8)
+
+    def run_steps(self, prepared: Any):
+        """Staged ``run`` on ``prepare`` output; a generator of stage names, see
+        ``GDinoCurrentProposalBackend.propose_steps``."""
+        return self._impl.propose_steps(prepared)
+
+    @staticmethod
+    def _check(image_rgb_uint8: np.ndarray) -> None:
         if image_rgb_uint8.ndim != 3:
             raise ValueError(f"Expected RGB image with shape (H,W,3), got {image_rgb_uint8.shape}")
-        return self._impl.propose(image_rgb_uint8)
 
     @staticmethod
     def has_boxes(result: Any) -> bool:

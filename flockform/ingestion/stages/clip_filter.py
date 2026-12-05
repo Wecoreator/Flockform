@@ -71,7 +71,6 @@ class ClipFilter:
             self._text_features = F.normalize(features, dim=-1)
         return self._text_features
 
-    @torch.inference_mode()
     def run(self, image_rgb_uint8: np.ndarray, boxes_xyxy: np.ndarray) -> ClipDecision:
         """
         Sub-orchestrator for CLIP:
@@ -79,7 +78,29 @@ class ClipFilter:
           - evaluate pos/neg texts
           - return decision + probabilities
         """
+        return self.decide(self.prepare_crops(image_rgb_uint8, boxes_xyxy), len(boxes_xyxy))
+
+    def prepare_crops(self, image_rgb_uint8: np.ndarray, boxes_xyxy: np.ndarray) -> list:
+        """CPU half of ``run``: padded box crops through the CLIPProcessor, one entry per
+        batch of ``batch_size`` boxes. CPU tensors only; no model access."""
         n = len(boxes_xyxy)
+        H, W = image_rgb_uint8.shape[:2]
+        pil_full = Image.fromarray(image_rgb_uint8)
+        batches = []
+        for start in range(0, n, self.batch_size):
+            end = min(n, start + self.batch_size)
+            crops: list[Image.Image] = []
+
+            for i in range(start, end):
+                x1, y1, x2, y2 = pad_and_clip_box(boxes_xyxy[i], H, W, self.crop_pad_frac)
+                crops.append(pil_full.crop((x1, y1, x2, y2)))
+
+            batches.append(self.processor(images=crops, return_tensors="pt"))
+        return batches
+
+    @torch.inference_mode()
+    def decide(self, batches: list, n: int) -> ClipDecision:
+        """GPU half of ``run``: CLIP forward on ``prepare_crops`` output for ``n`` boxes."""
         if n == 0:
             return ClipDecision(
                 keep_mask=np.zeros((0,), dtype=bool),
@@ -87,9 +108,6 @@ class ClipFilter:
                 pos_prob=np.zeros((0,), np.float32),
                 best_neg_prob=np.zeros((0,), np.float32),
             )
-
-        H, W = image_rgb_uint8.shape[:2]
-        pil_full = Image.fromarray(image_rgb_uint8)
 
         class_texts = self.pos_texts + self.neg_texts
         n_pos = len(self.pos_texts)
@@ -101,15 +119,9 @@ class ClipFilter:
 
         text_features = self._get_text_features()
 
-        for start in range(0, n, self.batch_size):
+        for batch, start in zip(batches, range(0, n, self.batch_size), strict=True):
             end = min(n, start + self.batch_size)
-            crops: list[Image.Image] = []
-
-            for i in range(start, end):
-                x1, y1, x2, y2 = pad_and_clip_box(boxes_xyxy[i], H, W, self.crop_pad_frac)
-                crops.append(pil_full.crop((x1, y1, x2, y2)))
-
-            image_inputs = self.processor(images=crops, return_tensors="pt").to(self.device)
+            image_inputs = batch.to(self.device)
 
             result = self.model.get_image_features(**image_inputs)
             image_features = result.pooler_output if hasattr(result, "pooler_output") else result

@@ -142,6 +142,23 @@ def gpu_memory(metrics) -> str:
     return f"{md.format_bytes(total - free)}/{md.format_bytes(total)}"
 
 
+GPU_IDLE_CAUSES = ("starved_upstream", "blocked_on_persist", "no_work")
+
+
+def gpu_busy(metrics) -> str:
+    """Share of time the GPU thread ran GPU steps, or an em dash for workers that do not report it."""
+    value = metrics.get("gpu_busy_fraction")
+    return "—" if value is None else f"{value * 100:.0f}%"
+
+
+def gpu_idle(metrics) -> str:
+    """Cumulative GPU idle seconds by cause ('upstream / persist / no work'); em dashes when missing."""
+    idle = metrics.get("gpu_idle_seconds")
+    if not isinstance(idle, dict):
+        return "—"
+    return " / ".join(md.format_duration(idle[c]) if idle.get(c) is not None else "—" for c in GPU_IDLE_CAUSES)
+
+
 def render_worker_detail(worker):
     """Everything a worker reports in its heartbeat metrics, for the detail pane of the Workers tab."""
     if worker is None:
@@ -188,6 +205,8 @@ def render_worker_detail(worker):
             if m.get("gpu_telemetry_unavailable")
             else f"{m.get('gpu_utilization', 'n/a')}% util | mem {gpu_memory(m) or 'n/a'} | model peak {md.format_bytes(m.get('model_peak_bytes'))}",
         ),
+        ("GPU busy", gpu_busy(m)),
+        ("GPU idle (upstream / persist / no work)", gpu_idle(m)),
         ("Precision", str(m.get("precision", "n/a"))),
     ]
     # Rows that only make sense when the worker reports the underlying metric.
@@ -436,6 +455,8 @@ if App is not None:
                     "Photos/s",
                     "GPU %",
                     "GPU mem",
+                    "GPU busy",
+                    "GPU idle (up / persist / none)",
                     "Slots",
                     "GPU-ready",
                     "CPU/IO",
@@ -806,6 +827,8 @@ if App is not None:
                     f"{rate:.2f}" if rate is not None else "",
                     number(m.get("gpu_utilization")),
                     gpu_memory(m),
+                    gpu_busy(m),
+                    gpu_idle(m),
                     f"{m.get('pending', '')}/{m.get('pipeline_capacity', '')}" if "pending" in m else "",
                     number(m.get("gpu_ready")),
                     number(m.get("cpu_io_pending")),

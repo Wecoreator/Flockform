@@ -44,7 +44,7 @@ class BiRefNetSegmenter:
     def _to_model_input(self, image_rgb_uint8: np.ndarray, inference_size: int) -> torch.Tensor:
         # Official BiRefNet inference uses ImageNet normalization after resize.
         model_dtype = next(self.model.parameters()).dtype
-        x = torch.from_numpy(image_rgb_uint8).to(self.device)
+        x = torch.from_numpy(np.ascontiguousarray(image_rgb_uint8)).to(self.device)
         x = x.permute(2, 0, 1).contiguous().to(dtype=model_dtype) / 255.0
         x = x.unsqueeze(0)
         target = self._round_to_multiple(max(1, int(inference_size)))
@@ -102,7 +102,7 @@ class BiRefNetSegmenter:
                 "BiRefNet inference: input_shape=%s inference_size=%s logits_range=(%.4f, %.4f)",
                 (h, w), inference_size, float(logits.min().item()), float(logits.max().item()),
             )
-        return probs.detach().cpu().numpy().astype(np.float32)
+        return probs.detach().cpu().numpy().astype(np.float32, copy=False)
 
     def threshold(self, prob_map: np.ndarray, threshold: float | None = None) -> np.ndarray:
         thr = float(self.cfg.threshold if threshold is None else threshold)

@@ -66,30 +66,50 @@ class AdditionalClipGate:
     def features(output):
         return output.pooler_output if hasattr(output, 'pooler_output') else output
 
-    @torch.inference_mode()
     def evaluate(self, crops):
-        if not self.config.enabled:
-            return [{'keep': True, 'reason': 'gate_disabled'} for _ in crops]
-        if not crops:
-            return []
-        return decide_scores(self.scores(crops), self.config)
+        return self.evaluate_prepared(crops, self.prepare(crops))
 
-    @torch.inference_mode()
-    def scores(self, crops):
-        """Cosine similarity of each crop to every prompt, columns in gate_texts() order."""
-        if self._text is None:
-            tokens = self.clip.processor(text=list(gate_texts(self.config)),
-                return_tensors='pt', padding=True).to(self.clip.device)
-            self._text = F.normalize(self.features(self.clip.model.get_text_features(**tokens)), dim=-1)
+    def prepare(self, crops):
+        """CPU half of ``evaluate``: letterbox each crop to the CLIP input size and run the
+        CLIPProcessor, one entry per batch. CPU tensors only; no model forward."""
+        if not self.config.enabled or not crops:
+            return None
+        return self._batches(crops)
+
+    def _batches(self, crops):
         image_size = self.clip.model.config.vision_config.image_size
-        scores = []
+        batches = []
         for start in range(0, len(crops), self.config.batch_size):
             # Letterbox: never hide the edges of wide/tall graffiti by center cropping.
             images = [ImageOps.pad(im.convert('RGB') if isinstance(im, Image.Image) else Image.fromarray(im),
                 (image_size, image_size), method=Image.Resampling.BICUBIC, color=(127, 127, 127))
                 for im in crops[start:start + self.config.batch_size]]
-            inputs = self.clip.processor(images=images, return_tensors='pt', do_resize=False,
-                do_center_crop=False).to(self.clip.device)
+            batches.append(self.clip.processor(images=images, return_tensors='pt', do_resize=False,
+                do_center_crop=False))
+        return batches
+
+    @torch.inference_mode()
+    def evaluate_prepared(self, crops, prepared):
+        """GPU half of ``evaluate``: decisions for ``crops`` from their ``prepare`` output."""
+        if not self.config.enabled:
+            return [{'keep': True, 'reason': 'gate_disabled'} for _ in crops]
+        if not crops:
+            return []
+        return decide_scores(self.scores_prepared(prepared), self.config)
+
+    def scores(self, crops):
+        """Cosine similarity of each crop to every prompt, columns in gate_texts() order."""
+        return self.scores_prepared(self._batches(crops))
+
+    @torch.inference_mode()
+    def scores_prepared(self, prepared):
+        if self._text is None:
+            tokens = self.clip.processor(text=list(gate_texts(self.config)),
+                return_tensors='pt', padding=True).to(self.clip.device)
+            self._text = F.normalize(self.features(self.clip.model.get_text_features(**tokens)), dim=-1)
+        scores = []
+        for batch in prepared:
+            inputs = batch.to(self.clip.device)
             features = F.normalize(self.features(self.clip.model.get_image_features(**inputs)), dim=-1)
             scores.append((features @ self._text.T).float().cpu().numpy())
         return np.concatenate(scores)

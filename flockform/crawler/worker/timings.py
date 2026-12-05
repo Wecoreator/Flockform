@@ -33,6 +33,35 @@ class Timings:
         self.completed = self.window_completed = 0
         self.stats = {}  # name -> [calls, total seconds, recent samples for p95]
         self.latest = None
+        # Cumulative GPU-thread counters from the pump: (elapsed, busy, idle by cause).
+        self.gpu_now = self.gpu_reported = None
+
+    def gpu(self, metrics: dict) -> None:
+        """Remember the pump's cumulative GPU busy/idle counters for the next report."""
+        if "gpu_idle_seconds" not in metrics:
+            return
+        with self.lock:
+            self.gpu_now = (
+                metrics["pump_elapsed_seconds"],
+                metrics["gpu_busy_seconds"],
+                dict(metrics["gpu_idle_seconds"]),
+            )
+
+    def _gpu_window(self):
+        """GPU busy/idle seconds and their share of pump time since the last report."""
+        if self.gpu_now is None:
+            return None
+        elapsed, busy, idle = self.gpu_now
+        if self.gpu_reported is not None and self.gpu_reported[0] <= elapsed:
+            before_elapsed, before_busy, before_idle = self.gpu_reported
+            elapsed, busy = elapsed - before_elapsed, busy - before_busy
+            idle = {cause: seconds - before_idle.get(cause, 0.0) for cause, seconds in idle.items()}
+        self.gpu_reported = self.gpu_now
+        share = (lambda seconds: round(seconds / elapsed, 4)) if elapsed > 0 else (lambda seconds: 0.0)
+        rows = {"gpu.busy_fraction": dict(fraction=share(busy), total_s=round(busy, 4))}
+        for cause, seconds in idle.items():
+            rows[f"gpu.idle.{cause}"] = dict(fraction=share(seconds), total_s=round(seconds, 4))
+        return rows
 
     def record(self, name: str, seconds: float) -> None:
         with self.lock:
@@ -90,6 +119,9 @@ class Timings:
                 window_seconds=round(now - self.window_started, 3),
                 rows=rows,
             )
+            gpu = self._gpu_window()
+            if gpu is not None:
+                summary["gpu"] = gpu
             self.latest = summary
             self.stats = {}
             self.window_completed = 0
@@ -103,6 +135,12 @@ class Timings:
             lines.append(
                 f"{name:<43} {row['calls']:>6} {row['avg_ms']:>10.2f} {row['p95_ms']:>10.2f} {row['total_s']:>10.2f}"
             )
+        if gpu is not None:
+            lines.append(
+                f"{'GPU owner thread (share of pump time)':<43} {'':>6} {'fraction':>10} {'':>10} {'total s':>10}"
+            )
+            for name, row in gpu.items():
+                lines.append(f"{name:<43} {'':>6} {row['fraction']:>10.3f} {'':>10} {row['total_s']:>10.2f}")
         lines.append(
             "Nested/parallel timings overlap: do not sum rows. GPU rows are host wall time, not CUDA-event time."
         )
@@ -270,6 +308,7 @@ def enabled(every=100):
             return following, done, value
 
         def metrics(value):
+            timings.gpu(value)
             if timings.latest is not None:
                 value["timings"] = timings.latest
             original_metrics(value)

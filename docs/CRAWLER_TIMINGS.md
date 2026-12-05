@@ -89,6 +89,8 @@ review them before sharing them publicly.
 | `download.thumbnail` / `download.original` | Download wall time for the analysis image and the original, including API lookup, rate-limit pacing and retries. |
 | `stage.<name>` | Wall time of one step of a photo in the named stage, including work nested inside it. I/O stages: `start`, `download`, `lookup`, `source`, `persist`. GPU owner stages: `setup`, `detect`, `segment`. CPU stages use the pipeline's own step names. |
 | `queue.<name>` | Time from a stage becoming ready until it actually starts, that is, waiting for a free worker thread or the GPU thread. |
+| `gpu.busy_fraction` | Share of wall time the GPU owner thread spent running GPU steps, from 0 to 1. |
+| `gpu.idle.<cause>` | Seconds the GPU owner thread idled, by cause: `starved_upstream` (waiting for downloads or CPU work), `blocked_on_persist` (no image is on its way to the GPU, only commits to the database are in flight), `no_work` (nothing to do). |
 | `sql.<stage>.read` / `.write` | SQL execute time for reads and for other writes while that stage was active. |
 | `sql.<stage>.crop_write` / `.mask_write` | Writes to `crawler.crops` and `graffiti_tags`, including data transfer; per statement or batch, not per crop. |
 | `sql.<stage>.lock_roundtrip` | A call that takes a lock (advisory lock, `FOR UPDATE`, `FOR SHARE`): network, server and lock wait together, not isolated lock-wait time. |
@@ -113,6 +115,11 @@ include cold model setup and download time; compare later steady-state windows.
 
 A common reading: a high `queue.persist` and `stage.persist` with an idle GPU means the worker is
 waiting for the database (see the performance notes in [CRAWLER.md](CRAWLER.md#9-scheduling-and-performance)).
+
+Read `gpu.busy_fraction` together with the idle split. A high `gpu.idle.blocked_on_persist` means the
+worker is database-bound: the GPU has finished its images and waits for commits. A high `gpu.idle.starved_upstream` means
+downloads or CPU work are behind the GPU. For a remote database, use `areas/schedules/fast.yaml`
+(more persistence workers and a larger commit backlog), and put the database near the GPU where possible.
 
 No controlled GPU overhead benchmark exists for this feature, so start with the short sample. An
 abrupt node loss can lose the latest unreported timings, but it cannot turn uncommitted results into

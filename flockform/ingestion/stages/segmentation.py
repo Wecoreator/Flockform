@@ -33,6 +33,21 @@ def pad_box_xyxy(box_xyxy: np.ndarray, h: int, w: int, pad_frac: float) -> tuple
     return x1p, y1p, x2p, y2p
 
 
+def continue_in(current: str, steps):
+    """``yield from steps``, except that a first yield naming ``current`` is skipped.
+
+    The caller is still inside the ``current`` step, so yielding it again would only
+    send the image back through the scheduler queue before the same work runs.
+    """
+    try:
+        stage = next(steps)
+    except StopIteration as done:
+        return done.value
+    if stage != current:
+        yield stage
+    return (yield from steps)
+
+
 @dataclass
 class _MaskCandidate:
     pass_id: str
@@ -480,7 +495,12 @@ class BiRefNetCropStage:
         )
 
     def run_steps(self, image_rgb_uint8: np.ndarray, proposals: Any, *, crop_source_rgb=None, crop_callback=None):
-        """Segment every kept proposal crop; a generator, see _segment_single_crop_steps."""
+        """Segment every kept proposal crop; a generator, see _segment_single_crop_steps.
+
+        Everything before the first yield (crop extraction, ``crop_callback`` and the
+        CLIP gate's letterboxing) runs in the caller's current step, a CPU step in
+        the ingestion service. The gate's CLIP forward yields 'segment'.
+        """
         h, w = image_rgb_uint8.shape[:2]
         merged_prob = np.zeros((h, w), dtype=np.float32)
         crop_results: list[CropSegmentationResult] = []
@@ -507,13 +527,29 @@ class BiRefNetCropStage:
 
         gate_debug = {'enabled': False}
         decisions = [{'keep': True} for _ in prepared]
-        if self.pre_segmentation_gate is not None:
+        gate = self.pre_segmentation_gate
+        gate_prepare = getattr(gate, 'prepare', None)
+        if gate is not None:
             from time import perf_counter
+            crops = [item[-1] for item in prepared]
             started = perf_counter()
-            decisions = self.pre_segmentation_gate.evaluate([item[-1] for item in prepared])
+            # Letterboxing and CLIPProcessor run here, in the caller's (CPU) step;
+            # only the CLIP forward runs in the 'segment' step below.
+            gate_inputs = gate_prepare(crops) if gate_prepare is not None else None
+            seconds = perf_counter() - started
+        # One GPU step covers the gate's CLIP forward and the first kept crop's
+        # first BiRefNet forward; with no crops there is no GPU work at all.
+        in_segment = bool(prepared)
+        if in_segment:
+            yield 'segment'
+        if gate is not None:
+            started = perf_counter()
+            decisions = (gate.evaluate_prepared(crops, gate_inputs) if gate_prepare is not None
+                         else gate.evaluate(crops))
+            seconds += perf_counter() - started
             if len(decisions) != len(prepared):
                 raise RuntimeError('CLIP gate returned incomplete crop decisions')
-            gate_debug = {'enabled': True, 'seconds': perf_counter() - started,
+            gate_debug = {'enabled': True, 'seconds': seconds,
                 'kept': sum(d['keep'] for d in decisions),
                 'rejected': sum(not d['keep'] for d in decisions),
                 'decisions': [dict(index=item[0], **decision) for item, decision in zip(prepared, decisions)]}
@@ -525,7 +561,12 @@ class BiRefNetCropStage:
             idx, x1, y1, x2, y2, source_box, crop = item
             if not decision['keep']:
                 continue
-            crop_prob, crop_mask, crop_meta = yield from self._segment_single_crop_steps(crop, idx)
+            steps = self._segment_single_crop_steps(crop, idx)
+            if in_segment:
+                # Still inside the 'segment' step entered above.
+                steps = continue_in('segment', steps)
+                in_segment = False
+            crop_prob, crop_mask, crop_meta = yield from steps
 
             # Only the cheap merged/dedup canvas stays detector-sized. Per-crop
             # masks and RGB retain native source pixels.

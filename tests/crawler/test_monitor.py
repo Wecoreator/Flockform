@@ -200,6 +200,37 @@ def test_formatting_helpers():
     assert md.format_bytes(3 * 2**30) == "3.0 GB"
 
 
+def test_workers_show_gpu_busy_and_idle_split_and_dash_for_older_workers():
+    from flockform.crawler.monitoring import monitor
+
+    new = worker(
+        gpu_busy_fraction=0.62,
+        gpu_idle_seconds={"starved_upstream": 5, "blocked_on_persist": 125, "no_work": 0},
+    )
+    old = worker(gpu_utilization=40)
+
+    assert monitor.gpu_busy(new["metrics"]) == "62%"
+    assert monitor.gpu_idle(new["metrics"]) == "5s / 2m 05s / 0s"
+    assert monitor.gpu_busy(old["metrics"]) == "—"
+    assert monitor.gpu_idle(old["metrics"]) == "—"
+    # A partial split (one cause missing) keeps the known causes and dashes the rest.
+    partial = worker(gpu_idle_seconds={"no_work": 7})
+    assert monitor.gpu_idle(partial["metrics"]) == "— / — / 7s"
+
+    pytest.importorskip("textual")
+    from rich.console import Console
+
+    def text(one_worker):
+        console = Console(width=200, record=True, file=io.StringIO())
+        console.print(monitor.render_worker_detail(one_worker))
+        return console.export_text()
+
+    assert "GPU busy" in text(new) and "62%" in text(new)
+    assert "5s / 2m 05s / 0s" in text(new)
+    older = text(old)
+    assert "GPU busy" in older and "—" in older
+
+
 # ------------------------------------------------------------ read-only proof
 
 

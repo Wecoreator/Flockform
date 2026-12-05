@@ -90,7 +90,7 @@ review them before sharing them publicly.
 | `stage.<name>` | Wall time of one step of a photo in the named stage, including work nested inside it. I/O stages: `start`, `download`, `lookup`, `source`, `persist`. GPU owner stages: `setup`, `detect`, `segment`. CPU stages use the pipeline's own step names. |
 | `queue.<name>` | Time from a stage becoming ready until it actually starts, that is, waiting for a free worker thread or the GPU thread. |
 | `gpu.busy_fraction` | Share of wall time the GPU owner thread spent running GPU steps, from 0 to 1. |
-| `gpu.idle.<cause>` | Seconds the GPU owner thread idled, by cause: `starved_upstream` (waiting for downloads or CPU work), `blocked_on_persist` (the commit buffer to the database is full), `no_work` (nothing to do). |
+| `gpu.idle.<cause>` | Seconds the GPU owner thread idled, by cause: `starved_upstream` (waiting for downloads or CPU work), `blocked_on_persist` (no image is on its way to the GPU, only commits to the database are in flight), `no_work` (nothing to do). |
 | `sql.<stage>.read` / `.write` | SQL execute time for reads and for other writes while that stage was active. |
 | `sql.<stage>.crop_write` / `.mask_write` | Writes to `crawler.crops` and `graffiti_tags`, including data transfer; per statement or batch, not per crop. |
 | `sql.<stage>.lock_roundtrip` | A call that takes a lock (advisory lock, `FOR UPDATE`, `FOR SHARE`): network, server and lock wait together, not isolated lock-wait time. |
@@ -117,7 +117,7 @@ A common reading: a high `queue.persist` and `stage.persist` with an idle GPU me
 waiting for the database (see the performance notes in [CRAWLER.md](CRAWLER.md#9-scheduling-and-performance)).
 
 Read `gpu.busy_fraction` together with the idle split. A high `gpu.idle.blocked_on_persist` means the
-commit buffer is full, so the worker is database-bound. A high `gpu.idle.starved_upstream` means
+worker is database-bound: the GPU has finished its images and waits for commits. A high `gpu.idle.starved_upstream` means
 downloads or CPU work are behind the GPU. For a remote database, use `areas/schedules/fast.yaml`
 (more persistence workers and a larger commit backlog), and put the database near the GPU where possible.
 

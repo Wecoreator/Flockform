@@ -281,7 +281,9 @@ conservative:
 
 Images that have finished inference but are waiting to commit sit in a separate commit buffer, capped
 by `adaptive.max_persist_backlog`, and do not count against the GPU in-flight limit. When that buffer
-is full the GPU thread waits, and the time is reported as `gpu.idle.blocked_on_persist`.
+is full, admission stops. GPU idle time while only commits are in flight is reported as
+`gpu.idle.blocked_on_persist`. Each buffered image keeps its database connection, so a worker can hold
+up to `max_persist_backlog` more connections than before; check `max_connections` for large fleets.
 
 Waiting work, not running work, counts towards the backlog thresholds. Memory limits are
 admission guards, not hard reservations: images already admitted can still allocate. Each change

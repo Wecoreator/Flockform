@@ -173,8 +173,12 @@ average_tag_weighted_graph:
   # Rendered stroke width in canvas pixels: "auto" measures the selected tags and uses their
   # location-weighted median; an integer in [2, 24] forces a width.
   stroke_width: auto
-  # Final render: "piece" (graffiti throw-up / outlined 3D handstyle, opaque PNG) or "flat" (one-colour tag, transparent PNG).
+  # Final render: "piece" (tag / handstyle / throw-up by thickness, opaque PNG) or "flat" (one-colour tag, transparent PNG).
   render_style: piece
+  # Piece style from the location-weighted median stroke width (canvas px): below tag_max_width_px
+  # a single-ink tag, below piece_min_width_px an outlined handstyle, otherwise a throw-up.
+  tag_max_width_px: 14
+  piece_min_width_px: 24
 clip_gate:
   enabled: true  # Set false to bypass only the extra pre-BiRefNet gate.
   minimum_similarity: 0.20

@@ -2,6 +2,7 @@
 import numpy as np
 import pytest
 from PIL import Image
+from test_stroke_width import graphs_for
 
 from flockform.masks.metrics import ink_palette
 from flockform.synthesis.piece_render import (
@@ -16,7 +17,6 @@ from flockform.synthesis.piece_render import (
     render_piece,
 )
 from flockform.synthesis.weighted_graph import synthesize_weighted_graph
-from tests.test_stroke_width import graphs_for
 
 RED, BLACK, GREY, GREEN = (200, 50, 45), (20, 20, 22), (128, 128, 128), (40, 160, 70)
 

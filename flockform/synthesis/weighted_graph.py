@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from ..masks.metrics import average_ink_color
+from ..masks.metrics import average_ink_color, ink_palette
 from .graph_core import (
     compact_nodes,
     prune_fragments,
@@ -19,7 +19,7 @@ from .graph_core import (
     splice,
 )
 from .graph_render import _render_final_average_tag, _render_graph_basic
-from .piece_render import input_digest, piece_genome, render_piece, vivid
+from .piece_render import input_digest, piece_genome, piece_roles, piece_style, render_piece
 
 SIZE = 512
 SLOTS = ((0, 175), (175, 335), (335, 512))
@@ -268,6 +268,7 @@ def synthesize_weighted_graph(
     progress=None,
     preview=None,
     render_style: str = "piece",
+    tag_max_width_px: float = 14, piece_min_width_px: float = 24,
 ) -> dict:
     """Build a seed-free tag; all provided graphs vote and exert local force.
 
@@ -294,7 +295,10 @@ def synthesize_weighted_graph(
     ids = [int(g["graph_id"]) for g in graphs]
     thickness, measured_width = resolve_stroke_width(stroke_width, graphs, w)
     if color_rgb is None:
+        palette = ink_palette(sources or [], w)
         color_rgb = average_ink_color(sources or [], w)
+    else:
+        palette = [(tuple(int(c) for c in color_rgb), 1.0)]
 
     def colorize(ink: np.ndarray) -> np.ndarray:
         alpha = ink.astype(np.float32)[:, :, None] / 255.
@@ -379,11 +383,14 @@ def synthesize_weighted_graph(
         (out_dir / "final_graph.json").write_text(json.dumps(final, indent=2))
     piece_info = None
     if render_style == "piece":
-        base = vivid(color_rgb)
-        genome = piece_genome(final, input_digest(graphs), base, thickness)
-        rgb = render_piece(final, genome, base, thickness, SIZE)
+        style = piece_style(measured_width, tag_max_width_px, piece_min_width_px)
+        genome = piece_genome(input_digest(graphs), style)
+        rgb = render_piece(final, genome, palette, thickness, SIZE)
         save_png(rgb, out_dir / "final_average_tag.png")
-        piece_info = {**{k: v for k, v in genome.items() if k != "seed"}, "base_rgb": list(base)}
+        roles = piece_roles(palette)
+        piece_info = {**{k: v for k, v in genome.items() if k != "seed"},
+                      "palette": [{"rgb": list(c), "share": sh} for c, sh in palette],
+                      "roles": {k: list(roles[k]) for k in ("main", "second", "outline", "block")}}
     else:
         rgb = colorize(final_img)
         rgba = np.empty((*final_img.shape, 4), dtype=np.uint8)

@@ -19,6 +19,7 @@ from .graph_core import (
     splice,
 )
 from .graph_render import _render_final_average_tag, _render_graph_basic
+from .piece_render import input_digest, piece_genome, render_piece, vivid
 
 SIZE = 512
 SLOTS = ((0, 175), (175, 335), (335, 512))
@@ -266,12 +267,15 @@ def synthesize_weighted_graph(
     debug: bool = False,
     progress=None,
     preview=None,
+    render_style: str = "piece",
 ) -> dict:
     """Build a seed-free tag; all provided graphs vote and exert local force.
 
     Inputs must be normalized to the 512px canvas. `sources` preserves source
     provenance (including distance for geographic queries) in the report.
     """
+    if render_style not in ("piece", "flat"):
+        raise ValueError("render_style must be 'piece' or 'flat'")
     if len(graphs) < 3:
         raise ValueError("Weighted graph synthesis needs at least three usable images")
     if len(graphs) != len(weights):
@@ -373,11 +377,19 @@ def synthesize_weighted_graph(
     if debug:
         save_png(final_img, out_dir / "07_fused.png")
         (out_dir / "final_graph.json").write_text(json.dumps(final, indent=2))
-    rgb = colorize(final_img)
-    rgba = np.empty((*final_img.shape, 4), dtype=np.uint8)
-    rgba[:, :, :3] = color_rgb
-    rgba[:, :, 3] = final_img
-    save_png(rgba, out_dir / "final_average_tag.png")
+    piece_info = None
+    if render_style == "piece":
+        base = vivid(color_rgb)
+        genome = piece_genome(final, input_digest(graphs), base, thickness)
+        rgb = render_piece(final, genome, base, thickness, SIZE)
+        save_png(rgb, out_dir / "final_average_tag.png")
+        piece_info = {**{k: v for k, v in genome.items() if k != "seed"}, "base_rgb": list(base)}
+    else:
+        rgb = colorize(final_img)
+        rgba = np.empty((*final_img.shape, 4), dtype=np.uint8)
+        rgba[:, :, :3] = color_rgb
+        rgba[:, :, 3] = final_img
+        save_png(rgba, out_dir / "final_average_tag.png")
     report("done", 1.0)
     if debug:
         stages = [
@@ -414,6 +426,7 @@ def synthesize_weighted_graph(
                       "snaps": snaps, "contracted": contracted, "pruned_spurs": removed,
                       "pruned_component_edges": components_removed,
                       "detached_component_moves": moves},
+        "render_style": render_style, "piece": piece_info,
         "splice": splice_debug, "rendered_stroke_width_px": thickness,
         "measured_stroke_width_px": measured_width, "stroke_width_setting": stroke_width,
         "component_settings": {"seam_gap_px": seam_gap_px,

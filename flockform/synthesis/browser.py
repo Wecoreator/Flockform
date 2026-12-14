@@ -45,5 +45,6 @@ def render_png(payload: dict, progress=None, preview=None) -> bytes:
             seam_gap_px=cfg["seam_gap_px"], min_detached_length_px=cfg["min_detached_length_px"],
             max_components=cfg["max_components"], detached_clearance_px=cfg["detached_clearance_px"],
             stroke_width=cfg.get("stroke_width", "auto"), preview=preview,
+            render_style=cfg.get("render_style", "piece"),
         )
         return (Path(directory) / "final_average_tag.png").read_bytes()

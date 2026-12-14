@@ -58,8 +58,17 @@ def _mix(a, b, t):
     return tuple(int(round(x * (1 - t) + y * t)) for x, y in zip(a, b))
 
 
-def piece_palette(base_rgb, scheme: str):
-    """Return fill, fill2, outline, block, keyline colours for a scheme."""
+# Classic spray-can hues (HLS hue) used as accents on neutral pieces: red, orange, yellow,
+# green, teal, blue, violet, pink.
+ACCENT_HUES = (0.0, 0.07, 0.14, 0.33, 0.48, 0.61, 0.75, 0.9)
+
+
+def piece_palette(base_rgb, scheme: str, accent: float | None = None):
+    """Return fill, fill2, outline, block, keyline colours for a scheme.
+
+    `accent` (an HLS hue) colours the 3D and keyline of neutral pieces, so grey local ink
+    does not always give a black-and-white piece. It is ignored for chromatic ink.
+    """
     base = tuple(int(c) for c in base_rgb)
     h, _, s = _hls(base)
     neutral = is_neutral(base)
@@ -67,6 +76,8 @@ def piece_palette(base_rgb, scheme: str):
         h, s = 0.0, 0.0
     if scheme == "white":       # near-white fill, black outline, dark-grey 3D (the neutral-ink classic)
         fill, fill2, outline, block, key = (246, 246, 242), (208, 208, 204), BLACK, (52, 52, 56), WHITE
+    elif scheme == "ink":       # black fill, white outline, the 3D carries the colour
+        fill, fill2, outline, block, key = (30, 30, 33), (64, 64, 70), (244, 244, 240), (90, 90, 96), BLACK
     elif scheme == "chrome":    # silver fill, black outline, black 3D
         fill, fill2, outline, block = (206, 208, 212), (150, 153, 160), BLACK, BLACK
         key = WHITE if neutral else _from_hls(h, .55, max(s, .6))
@@ -81,6 +92,11 @@ def piece_palette(base_rgb, scheme: str):
         fill2, outline, block, key = _from_hls(h, .45, max(s, .7)), BLACK, _from_hls(h + .5, .3, .7), WHITE
     else:
         raise ValueError(scheme)
+    if neutral and accent is not None:
+        if scheme == "ink":
+            block, key = _from_hls(accent, .5, .85), _from_hls(accent, .3, .8)
+        else:
+            block, key = _from_hls(accent, .3, .8), _from_hls(accent, .55, .85)
     return _ensure_contrast(fill, fill2, outline, block, key)
 
 
@@ -122,7 +138,7 @@ def piece_genome(graph: dict, input_digest: bytes, base_rgb, stroke_width) -> di
     if hb[0] % 4 == 0:
         archetype = "handstyle" if archetype == "throwup" else "throwup"
     if is_neutral(base_rgb):
-        scheme = ["chrome", "white"][hb[1] % 2]
+        scheme = ["chrome", "white", "ink"][hb[1] % 3]
     else:
         h = _hls(base_rgb)[0]
         scheme = ["solid", "tint", "pop", "chrome"][(int(h * 4) + hb[1]) % 4]
@@ -133,6 +149,8 @@ def piece_genome(graph: dict, input_digest: bytes, base_rgb, stroke_width) -> di
         "direction": [(1, 1), (-1, 1), (1, 0.6), (-1, 0.6)][hb[3] % 4],
         "fill": ["flat", "split", "fade", "bubbles", "stripes"][hb[4] % 5],
         "keyline": hb[5] % 3 != 0,
+        # Neutral pieces get an accent colour three times in four; chromatic ink ignores it.
+        "accent": ACCENT_HUES[hb[6] % len(ACCENT_HUES)] if hb[7] % 4 else None,
         "seed": int.from_bytes(hb[8:16], "little"),
     }
 
@@ -313,7 +331,7 @@ def render_piece(graph: dict, genome: dict, base_rgb, stroke_width, size: int = 
     """Return an HxWx3 uint8 RGB piece on an opaque white background."""
     rng = np.random.default_rng(genome["seed"])
     face, wd, cfg = _letter_mask(graph, stroke_width, genome, size)
-    fill1, fill2, outline_c, block_c, key_c = piece_palette(base_rgb, genome["scheme"])
+    fill1, fill2, outline_c, block_c, key_c = piece_palette(base_rgb, genome["scheme"], genome.get("accent"))
     ow = wd * cfg["ow"]
     outline = cv2.dilate(face, _disk(ow))
     dx, dy = genome["direction"]

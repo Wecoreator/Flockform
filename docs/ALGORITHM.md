@@ -587,8 +587,11 @@ the earlier plain drawing. The graph itself is the same in both; only the drawin
      data chose, as decided by the hash.
    - **Colour scheme.** `chrome` (silver fill, black outline and 3D); `tint` (light tint fill,
      dark outline in the same hue); `solid` (saturated fill, black outline, deep-shade 3D); or
-     `pop` (3D in the complementary hue). Neutral inputs use chrome or a white-fill scheme, so
-     the outline and the fill always contrast.
+     `pop` (3D in the complementary hue). Neutral inputs use `chrome`, `white` (near-white fill,
+     black outline) or `ink` (black fill, white outline). Three times in four the hash also
+     gives a neutral piece an accent colour for its 3D and keyline, chosen from eight classic
+     spray-can hues, so grey local ink does not always give a black-and-white piece. Outline
+     and fill always differ by at least 30 in Lab lightness.
    - **3D.** Either a block, made by extruding the outline one pixel per step and shading it by
      depth, or a drop shadow. The direction is one of four.
    - **Fill treatment.** Flat, split with a wavy cut, vertical fade, bubbles, or diagonal stripes.
@@ -600,7 +603,8 @@ the earlier plain drawing. The graph itself is the same in both; only the drawin
 The anatomy follows common graffiti practice: a fill with a heavy outline, a contrasting 3D in
 a darker tone, and light from the top left.
 
-The output is an opaque 512 x 512 RGB PNG on white.
+The output is an opaque 512 x 512 RGB PNG on white. With `flat`, the output is the earlier
+512 x 512 RGBA PNG: the colour in every pixel and the ink coverage as alpha.
 
 Parameters you can tune in `average_tag_weighted_graph:` in the config:
 `sample_count`, `distance_scale_km`, `distance_weight_floor`, `seam_gap_px`,
@@ -627,7 +631,7 @@ For the website, the output depends on only these inputs:
 
 The only random choice is the sampling of the last location group, and it uses a fixed
 seed (`selection_seed = 17`). The rest of the synthesis uses no random numbers. The piece
-style details (archetype, colour scheme, 3D, fill, keyline, shine) are derived from a SHA-256
+style details (archetype, colour scheme, accent, 3D, fill, keyline, shine) are derived from a SHA-256
 hash of the input graphs' rounded edge coordinates in input order, not from random numbers. So
 the same pin cell and count against the same data give the same selection, in the same order,
 with the same weights, the same piece style, and therefore the same image. This is what makes share links

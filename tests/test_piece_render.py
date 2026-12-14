@@ -70,8 +70,8 @@ def test_neutral_base_never_black_on_black():
     for i in range(12):
         g = synthetic_graph(i)
         schemes.add(piece_genome(g, input_digest([g]), NEUTRAL, 9)["scheme"])
-    assert schemes <= {"chrome", "white"}
-    for scheme in ("chrome", "white"):
+    assert schemes <= {"chrome", "white", "ink"}
+    for scheme in ("chrome", "white", "ink"):
         fill, fill2, outline, _, _ = piece_palette(NEUTRAL, scheme)
         assert abs(lab_lightness(fill) - lab_lightness(outline)) >= 30
         assert abs(lab_lightness(fill2) - lab_lightness(outline)) >= 30
@@ -79,7 +79,7 @@ def test_neutral_base_never_black_on_black():
 
 def test_every_scheme_keeps_outline_contrast():
     for base in ((200, 60, 50), (240, 220, 40), (30, 40, 200), NEUTRAL):
-        for scheme in ("chrome", "tint", "solid", "pop", "white"):
+        for scheme in ("chrome", "tint", "solid", "pop", "white", "ink"):
             fill, fill2, outline, _, _ = piece_palette(vivid(base), scheme)
             lo = lab_lightness(outline)
             assert abs(lab_lightness(fill) - lo) >= 30 and abs(lab_lightness(fill2) - lo) >= 30
@@ -105,3 +105,16 @@ def test_flat_style_reproduces_old_output_and_piece_is_opaque_rgb(tmp_path):
     img = Image.open(tmp_path / "piece" / "final_average_tag.png")
     assert img.mode == "RGB" and img.size == (512, 512)
     assert piece["render_style"] == "piece" and "seed" not in piece["piece"] and "base_rgb" in piece["piece"]
+
+
+def test_neutral_pieces_get_varied_accents():
+    accents, blocks = set(), set()
+    for i in range(16):
+        g = synthetic_graph(i)
+        gen = piece_genome(g, input_digest([g]), NEUTRAL, 9)
+        accents.add(gen["accent"])
+        blocks.add(piece_palette(NEUTRAL, gen["scheme"], gen["accent"])[3])
+    assert len(accents) >= 4 and len(blocks) >= 4
+    # Chromatic ink ignores the accent.
+    red = vivid((200, 60, 50))
+    assert piece_palette(red, "solid", 0.6) == piece_palette(red, "solid")

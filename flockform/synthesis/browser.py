@@ -46,5 +46,7 @@ def render_png(payload: dict, progress=None, preview=None) -> bytes:
             max_components=cfg["max_components"], detached_clearance_px=cfg["detached_clearance_px"],
             stroke_width=cfg.get("stroke_width", "auto"), preview=preview,
             render_style=cfg.get("render_style", "piece"),
+            tag_max_width_px=cfg.get("tag_max_width_px", 14),
+            piece_min_width_px=cfg.get("piece_min_width_px", 24),
         )
         return (Path(directory) / "final_average_tag.png").read_bytes()

@@ -1,10 +1,12 @@
-"""Graffiti "piece" render: a throw-up (bubble) or outlined-3D handstyle drawn from the final graph.
+"""Graffiti render of the final graph, with the style chosen by stroke thickness.
 
-Pure numpy/OpenCV/stdlib so it runs natively and inside Pyodide. The style is a deterministic
-"genome": the main choices follow the data (graph complexity, stroke width, ink colour) and a hash
-of the input graphs only breaks ties and places details. No global randomness is used.
+Thin strokes give a single-ink *tag* (chisel marker or spray line), medium ones an outlined
+*handstyle* and thick ones a *throw-up* (bubble). Every colour drawn is an ink colour observed in
+the selected tags or a same-hue shade of one; white is used only for shines, the canvas and the
+keyline band. A hash of the input graphs decides cosmetics only (never colour).
+
+Pure numpy/OpenCV/stdlib so it runs natively and inside Pyodide. No global randomness is used.
 """
-import colorsys
 import hashlib
 
 import cv2
@@ -13,107 +15,102 @@ import numpy as np
 from .graph_render import _resample_curve_to_points
 
 SS = 3  # supersampling factor for the letter shapes
-BLACK, WHITE = (20, 20, 23), (250, 250, 247)
-NEUTRAL = (24, 24, 26)
+WHITE = (250, 250, 247)
 MIN_CONTRAST = 30.  # Lab L difference between outline and fill
+MIN_SECOND_SHARE = 0.12
+STYLES = ("tag", "handstyle", "throwup")
 
 
 # ------------------------------------------------------------------ colour
 
 def _lab(rgb) -> np.ndarray:
-    lab = cv2.cvtColor(np.uint8([[[int(c) for c in rgb]]]), cv2.COLOR_RGB2LAB)[0, 0].astype(np.float32)
-    return np.array([lab[0] * 100 / 255, lab[1] - 128, lab[2] - 128], np.float32)
+    """Real-scale Lab (L 0..100) of an 8-bit RGB triple."""
+    return cv2.cvtColor(np.float32([[[c / 255 for c in rgb]]]), cv2.COLOR_RGB2LAB)[0, 0].astype(np.float64)
 
 
 def lab_lightness(rgb) -> float:
     return float(_lab(rgb)[0])
 
 
-def vivid(rgb) -> tuple[int, int, int]:
-    """Boost chroma and clamp lightness to ~30-58; near-neutral ink becomes near-black."""
-    L, a, b = _lab(rgb)
-    c = float(np.hypot(a, b))
-    if c < 6:
-        return NEUTRAL
-    k = max(1.9, 38 / c)
-    L = float(np.clip(L, 30, 58))
-    lab2 = np.float32([[[L * 255 / 100, np.clip(a * k + 128, 0, 255), np.clip(b * k + 128, 0, 255)]]]).astype(np.uint8)
-    return tuple(int(v) for v in cv2.cvtColor(lab2, cv2.COLOR_LAB2RGB)[0, 0])
+def lab_hue(rgb) -> float:
+    a, b = _lab(rgb)[1:]
+    return float(np.arctan2(b, a))
 
 
-def _hls(rgb):
-    return colorsys.rgb_to_hls(*(np.asarray(rgb, float) / 255))
+def lab_chroma(rgb) -> float:
+    return float(np.hypot(*_lab(rgb)[1:]))
 
 
-def _from_hls(h, l, s):
-    return tuple(int(round(255 * v)) for v in colorsys.hls_to_rgb(h % 1, float(np.clip(l, 0, 1)), float(np.clip(s, 0, 1))))
+def delta_e(p, q) -> float:
+    return float(np.linalg.norm(_lab(p) - _lab(q)))
 
 
-def is_neutral(base_rgb) -> bool:
-    base = tuple(int(c) for c in base_rgb)
-    return base == NEUTRAL or _hls(base)[2] < 0.15 or float(np.hypot(*_lab(base)[1:])) < 6
-
-
-def _mix(a, b, t):
-    return tuple(int(round(x * (1 - t) + y * t)) for x, y in zip(a, b))
-
-
-# Classic spray-can hues (HLS hue) used as accents on neutral pieces: red, orange, yellow,
-# green, teal, blue, violet, pink.
-ACCENT_HUES = (0.0, 0.07, 0.14, 0.33, 0.48, 0.61, 0.75, 0.9)
-
-
-def piece_palette(base_rgb, scheme: str, accent: float | None = None):
-    """Return fill, fill2, outline, block, keyline colours for a scheme.
-
-    `accent` (an HLS hue) colours the 3D and keyline of neutral pieces, so grey local ink
-    does not always give a black-and-white piece. It is ignored for chromatic ink.
-    """
-    base = tuple(int(c) for c in base_rgb)
-    h, _, s = _hls(base)
-    neutral = is_neutral(base)
-    if neutral:
-        h, s = 0.0, 0.0
-    if scheme == "white":       # near-white fill, black outline, dark-grey 3D (the neutral-ink classic)
-        fill, fill2, outline, block, key = (246, 246, 242), (208, 208, 204), BLACK, (52, 52, 56), WHITE
-    elif scheme == "ink":       # black fill, white outline, the 3D carries the colour
-        fill, fill2, outline, block, key = (30, 30, 33), (64, 64, 70), (244, 244, 240), (90, 90, 96), BLACK
-    elif scheme == "chrome":    # silver fill, black outline, black 3D
-        fill, fill2, outline, block = (206, 208, 212), (150, 153, 160), BLACK, BLACK
-        key = WHITE if neutral else _from_hls(h, .55, max(s, .6))
-    elif scheme == "tint":      # light tint of the local colour, dark outline in the same hue
-        fill, fill2, outline, block, key = (_from_hls(h, .74, s), _from_hls(h, .62, s), _from_hls(h, .14, s),
-                                            _from_hls(h, .32, s), WHITE)
-    elif scheme == "solid":     # saturated local colour, black outline, deep-shade 3D
-        fill, fill2, outline, block, key = (_from_hls(h, .5, s), _from_hls(h, .38, s), BLACK,
-                                            _from_hls(h, .22, s), WHITE)
-    elif scheme == "pop":       # local colour with its complement as 3D
-        fill = _from_hls(h + .5, .62, .85) if neutral else _from_hls(h, .58, max(s, .7))
-        fill2, outline, block, key = _from_hls(h, .45, max(s, .7)), BLACK, _from_hls(h + .5, .3, .7), WHITE
-    else:
-        raise ValueError(scheme)
-    if neutral and accent is not None:
-        if scheme == "ink":
-            block, key = _from_hls(accent, .5, .85), _from_hls(accent, .3, .8)
-        else:
-            block, key = _from_hls(accent, .3, .8), _from_hls(accent, .55, .85)
-    return _ensure_contrast(fill, fill2, outline, block, key)
-
-
-def _ensure_contrast(fill, fill2, outline, block, key):
-    """Outline and fill must differ by >= MIN_CONTRAST Lab L: lighten the fill, else darken the outline."""
-    for _ in range(40):
-        lo = lab_lightness(outline)
-        if min(abs(lab_lightness(fill) - lo), abs(lab_lightness(fill2) - lo)) >= MIN_CONTRAST:
+def _from_lab(L, a, b) -> tuple[int, int, int]:
+    """Lab to sRGB; chroma is reduced (hue kept) until the colour is inside the gamut."""
+    L = float(np.clip(L, 0, 100))
+    for k in np.linspace(1, 0, 21):
+        rgb = cv2.cvtColor(np.float32([[[L, a * k, b * k]]]), cv2.COLOR_LAB2RGB)[0, 0]
+        if rgb.min() >= -0.002 and rgb.max() <= 1.002:
             break
-        if lo < 50:
-            fill, fill2 = _mix(fill, WHITE, .08), _mix(fill2, WHITE, .08)
-        else:
-            outline = _mix(outline, BLACK, .15)
-    return fill, fill2, outline, block, key
+    return tuple(int(v) for v in np.rint(np.clip(rgb, 0, 1) * 255))
+
+
+def shade_to(rgb, L_new: float) -> tuple[int, int, int]:
+    """Same hue at another lightness; chroma follows the lightness ratio (clamped)."""
+    L, a, b = _lab(rgb)
+    k = float(np.clip(L_new / L, .35, 1.)) if L > 1 else 1.
+    return _from_lab(L_new, a * k, b * k)
+
+
+def tonal_shade(rgb) -> tuple[int, int, int]:
+    """A same-hue shade that contrasts strongly: much darker for light ink, much lighter for dark ink."""
+    L = lab_lightness(rgb)
+    return shade_to(rgb, L * .3 if L >= 55 else L + (100 - L) * .7)
+
+
+def piece_roles(palette) -> dict:
+    """Colour roles from the observed ink palette [(rgb, share), ...] sorted by share."""
+    main = tuple(int(c) for c in palette[0][0])
+    second = None
+    for rgb, share in palette[1:]:
+        if share >= MIN_SECOND_SHARE and (abs(lab_lightness(rgb) - lab_lightness(main)) >= 30
+                                          or delta_e(rgb, main) >= 35):
+            second = tuple(int(c) for c in rgb)
+            break
+    if second is None:
+        second = tonal_shade(main)
+    fill2 = shade_to(main, lab_lightness(main) * .7 if lab_lightness(main) > 35 else lab_lightness(main) + (100 - lab_lightness(main)) * .3)
+    block = shade_to(second, lab_lightness(second) * .65)
+    dark = main if lab_lightness(main) < lab_lightness(second) else second
+    edge = shade_to(dark, min(lab_lightness(dark) * .5, 12))
+    fill, fill2, outline = _ensure_contrast(main, fill2, second)
+    return {"main": fill, "fill2": fill2, "second": second, "outline": outline, "block": block, "edge": edge}
+
+
+def _ensure_contrast(fill, fill2, outline):
+    """Outline and fill must differ by >= MIN_CONTRAST Lab L. Only lightness moves, never hue."""
+    lo = lab_lightness(outline)
+    for sides in (0, 2):  # first keep the outline on its own side, then allow the other
+        for second_fill in (fill2, fill):
+            lf = [lab_lightness(fill), lab_lightness(second_fill)]
+            if min(abs(v - lo) for v in lf) >= MIN_CONTRAST:
+                return fill, second_fill, outline
+            order = ("dark", "light") if lo <= np.mean(lf) else ("light", "dark")
+            for side in order[: sides or 1]:
+                target = min(lf) - MIN_CONTRAST if side == "dark" else max(lf) + MIN_CONTRAST
+                if 3 <= target <= 97:
+                    return fill, second_fill, shade_to(outline, min(lo, target) if side == "dark" else max(lo, target))
+    return fill, fill, shade_to(outline, 97 if lo > lab_lightness(fill) else 3)
 
 
 # ------------------------------------------------------------------ genome
+
+def piece_style(measured_width, tag_max_width_px: float = 14, piece_min_width_px: float = 24) -> str:
+    """Tag, handstyle or throwup from the location-weighted median stroke width (None means tag)."""
+    if measured_width is None or measured_width < tag_max_width_px:
+        return "tag"
+    return "handstyle" if measured_width < piece_min_width_px else "throwup"
+
 
 def _canonical_edges(graph: dict):
     for e in graph.get("edges", []):
@@ -130,27 +127,19 @@ def input_digest(graphs: list[dict]) -> bytes:
     return h.digest()
 
 
-def piece_genome(graph: dict, input_digest: bytes, base_rgb, stroke_width) -> dict:
-    """Main choices follow the data; the hash breaks ties and places details."""
+def piece_genome(input_digest: bytes, style: str) -> dict:
+    """Cosmetic choices only; colours never depend on the hash."""
+    if style not in STYLES:
+        raise ValueError(style)
     hb = hashlib.sha256(bytes(input_digest)).digest()
-    edges = len(graph.get("edges", []))
-    archetype = "throwup" if (edges <= 26 or stroke_width >= 15) else "handstyle"
-    if hb[0] % 4 == 0:
-        archetype = "handstyle" if archetype == "throwup" else "throwup"
-    if is_neutral(base_rgb):
-        scheme = ["chrome", "white", "ink"][hb[1] % 3]
-    else:
-        h = _hls(base_rgb)[0]
-        scheme = ["solid", "tint", "pop", "chrome"][(int(h * 4) + hb[1]) % 4]
     return {
-        "archetype": archetype,
-        "scheme": scheme,
-        "depth": ["drop", "block", "block"][hb[2] % 3],
+        "style": style,
+        "tool": ["marker", "spray"][hb[0] % 2],
+        "drips": hb[1] % 5,
+        "depth": "drop" if style == "handstyle" else ["drop", "block", "block"][hb[2] % 3],
         "direction": [(1, 1), (-1, 1), (1, 0.6), (-1, 0.6)][hb[3] % 4],
-        "fill": ["flat", "split", "fade", "bubbles", "stripes"][hb[4] % 5],
+        "fill": ["flat", "split", "fade"][hb[4] % 3],
         "keyline": hb[5] % 3 != 0,
-        # Neutral pieces get an accent colour three times in four; chromatic ink ignores it.
-        "accent": ACCENT_HUES[hb[6] % len(ACCENT_HUES)] if hb[7] % 4 else None,
         "seed": int.from_bytes(hb[8:16], "little"),
     }
 
@@ -254,7 +243,7 @@ _HAND = dict(wscale=1.55, ow=.2, depth=.45, taper=(.3, 1.6), wbase=2.2)
 
 
 def _letter_mask(graph, width, gen, size):
-    cfg = _THROWUP if gen["archetype"] == "throwup" else _HAND
+    cfg = _THROWUP if gen["style"] == "throwup" else _HAND
     dx, dy = gen["direction"]
     depth_f = cfg["depth"]
     key_f = (cfg["ow"] * 2.2 + 0.02) if gen["keyline"] else 0.0
@@ -269,46 +258,26 @@ def _letter_mask(graph, width, gen, size):
     lo, reach = cfg["taper"]
     for p, fa, fb, length in _edges_dense(graph, tf):
         f = _taper(len(p), length, fa, fb, wd, lo, reach)
-        if gen["archetype"] == "throwup":
+        if gen["style"] == "throwup":
             _sweep_round(c, p, wd * (0.82 + 0.18 * f))
         else:
             _sweep_chisel(c, p, wd * f)
     return _down(c, size), wd, cfg
 
 
-def _fill_layer(face, gen, c1, c2, wd, size, rng):
+def _fill_layer(face, gen, c1, c2, size, rng):
     ys, xs = np.mgrid[0:size, 0:size].astype(np.float32)
     rows = np.nonzero(face.max(1) > .5)[0]
     top, bot = (rows.min(), rows.max()) if len(rows) else (0, size)
     t = np.clip((ys - top) / max(1, bot - top), 0, 1)
     kind = gen["fill"]
-    light = lab_lightness(c1) > 70
-    deco = deco_c = None
     m = np.zeros((size, size), np.float32)
     if kind == "split":
         cut = .52 + .08 * np.sin(xs / size * np.pi * rng.uniform(2, 4) + rng.uniform(0, 6))
         m = np.clip((t - cut) * 40, 0, 1)
     elif kind == "fade":
         m = np.clip((t - .25) / .6, 0, 1) ** 1.3
-    elif kind == "stripes":
-        m = (np.sin((xs + ys * .6) / max(4, wd * .55)) > .55).astype(np.float32)
-        m = cv2.GaussianBlur(m, (0, 0), .7) * (.4 if light else .8)
-    elif kind == "bubbles":  # a few large light rings/discs sitting in the letters
-        deco = np.zeros((size, size), np.float32)
-        inner = cv2.erode(face, _disk(wd * .3)) > .5
-        pys, pxs = np.nonzero(inner & (t > .3))
-        count = int(rng.integers(6, 15))
-        if len(pys):
-            for j in rng.choice(len(pys), min(len(pys), count), replace=False):
-                r = max(2, int(rng.uniform(.14, .28) * wd))
-                centre = (int(pxs[j]), int(pys[j]))
-                if rng.random() < .5:
-                    cv2.circle(deco, centre, r, .55, -1, cv2.LINE_AA)
-                else:
-                    cv2.circle(deco, centre, r, .9, max(1, int(r * .3)), cv2.LINE_AA)
-        deco_c = _mix(c1, BLACK, .3) if light else WHITE
-    img = np.asarray(c1, np.float32) * (1 - m[..., None]) + np.asarray(c2, np.float32) * m[..., None]
-    return img, deco, deco_c
+    return np.asarray(c1, np.float32) * (1 - m[..., None]) + np.asarray(c2, np.float32) * m[..., None]
 
 
 def _shines(face, wd, size):
@@ -327,11 +296,94 @@ def _shines(face, wd, size):
     return m * (face > .5)
 
 
-def render_piece(graph: dict, genome: dict, base_rgb, stroke_width, size: int = 512) -> np.ndarray:
-    """Return an HxWx3 uint8 RGB piece on an opaque white background."""
+def _drips(graph, tf, wd, rng, count, size):
+    """Short drips hanging from the lowest points of strokes."""
+    c = np.zeros((size * SS, size * SS), np.uint8)
+    cands = []
+    for e in graph["edges"]:
+        p = tf(e["path_xy"])
+        if len(p) >= 3:
+            cands.append(p[int(np.argmax(p[:, 1]))])
+    cands = sorted(cands, key=lambda q: -q[1])
+    head = cands[: max(count * 2, 1)]
+    order = rng.permutation(len(head))
+    cands[: len(head)] = [head[i] for i in order]
+    for q in cands[:count]:
+        length = min(rng.uniform(1.5, 5.5) * wd, size * .975 - q[1])
+        if length < wd:
+            continue
+        dw = wd * rng.uniform(0.28, 0.42)
+        ys = np.linspace(0, length, 40)
+        xs = np.sin(ys / length * np.pi * rng.uniform(.3, .8)) * rng.uniform(-1, 1) * 1.2
+        prof = dw * (1 - 0.35 * (ys / length))
+        prof[-6:] *= 1.0 + 0.6 * np.sin(np.linspace(0, np.pi, 6))  # bulb
+        _sweep_round(c, np.stack([q[0] + xs, q[1] + ys], 1), prof)
+    return _down(c, size)
+
+
+def _compose(img, layers):
+    for alpha, color in layers:
+        a = np.clip(alpha, 0, 1)[..., None]
+        img = img * (1 - a) + np.asarray(color, np.float32) * a
+    return img
+
+
+def _render_tag(graph, genome, roles, width, size):
+    """Single-ink tag: chisel marker (crossings darker) or soft spray line, tapered ends, drips."""
+    rng = np.random.default_rng(genome["seed"])
+    marker = genome["tool"] == "marker"
+    main = roles["main"]
+    wd_of = lambda k: width * k ** .75 * (1.6 if marker else 1.4)
+    tf, k = _frame(graph, lambda k: wd_of(k) * 1.3 + 4, size, .06, lambda k: (0, 0))
+    wd = wd_of(k)
+    total = np.zeros((size * SS, size * SS), np.uint8)
+    strokes = []
+    for p, fa, fb, length in _edges_dense(graph, tf):
+        if marker:
+            c = np.zeros_like(total)
+            _sweep_chisel(c, p, wd * _taper(len(p), length, fa, fb, wd, .35, 1.6), thin=.22)
+            total = np.maximum(total, c)
+            strokes.append(_down(c, size))
+        else:
+            _sweep_round(total, p, wd * _taper(len(p), length, fa, fb, wd, .35, 2.6))
+    a = _down(total, size)
+    drip = _drips(graph, tf, wd * (.5 if marker else .8), rng, genome["drips"], size) if genome["drips"] else None
+    img = np.full((size, size, 3), 255, np.float32)
+    layers = []
+    if marker:
+        if drip is not None:
+            a = np.maximum(a, drip)
+        dark = shade_to(main, lab_lightness(main) * .62)
+        overlap = np.clip(sum(strokes) - 1, 0, 1) if strokes else np.zeros_like(a)
+        edge = np.clip(a - cv2.erode(a, np.ones((3, 3))), 0, 1) * .3
+        body = np.clip(a * .96, 0, 1)
+        layers = [(body, main), (overlap * .6, dark), (edge, dark)]
+        solid = a
+    else:
+        soft = cv2.GaussianBlur(a, (0, 0), max(.8, wd * .07))
+        halo = cv2.GaussianBlur(a, (0, 0), wd * .45)
+        speck = (rng.random((size, size)) < halo * .22).astype(np.float32) * rng.uniform(.2, .6, (size, size))
+        speck = cv2.GaussianBlur(speck, (0, 0), .5)
+        body = np.clip(np.maximum(soft, drip) if drip is not None else soft, 0, 1)
+        layers = [(halo * .22, main), (speck * (1 - body), main), (body, main)]
+        solid = body
+    if lab_lightness(main) > 80:  # keep a light tag visible on the white canvas
+        ring = cv2.dilate((solid > .3).astype(np.float32), _disk(max(1, wd * .12)))
+        layers.insert(0, (ring, roles["outline"]))
+    return _compose(img, layers)
+
+
+def render_piece(graph: dict, genome: dict, palette, stroke_width, size: int = 512) -> np.ndarray:
+    """Return an HxWx3 uint8 RGB graffiti piece on an opaque white background.
+
+    `palette` is the observed ink palette [(rgb, share), ...] sorted by share.
+    """
+    roles = piece_roles(palette)
+    if genome["style"] == "tag":
+        return np.clip(np.rint(_render_tag(graph, genome, roles, stroke_width, size)), 0, 255).astype(np.uint8)
     rng = np.random.default_rng(genome["seed"])
     face, wd, cfg = _letter_mask(graph, stroke_width, genome, size)
-    fill1, fill2, outline_c, block_c, key_c = piece_palette(base_rgb, genome["scheme"], genome.get("accent"))
+    fill1, fill2, outline_c, block_c, edge_c = (roles[k] for k in ("main", "fill2", "outline", "block", "edge"))
     ow = wd * cfg["ow"]
     outline = cv2.dilate(face, _disk(ow))
     dx, dy = genome["direction"]
@@ -351,24 +403,17 @@ def render_piece(graph: dict, genome: dict, base_rgb, stroke_width, size: int = 
     whole = np.maximum(outline, block_outline)
     key = cv2.dilate(whole, _disk(ow * 1.1)) if genome["keyline"] else None
     key_line = cv2.dilate(key, _disk(1.2)) if key is not None else None
-
-    img = np.full((size, size, 3), 255, np.float32)
-
-    def over(alpha, color):
-        nonlocal img
-        a = np.clip(alpha, 0, 1)[..., None]
-        img = img * (1 - a) + np.asarray(color, np.float32) * a
-
+    layers = []
     if key is not None:
-        over(key_line, BLACK)
-        over(key, key_c)
-    over(block_outline, BLACK)
-    over(block, np.clip(np.asarray(block_c, np.float32)[None, None, :] * (0.75 + 0.45 * shade_map[..., None]), 0, 255))
-    over(outline, outline_c)
-    fimg, deco, deco_c = _fill_layer(face, genome, fill1, fill2, wd, size, rng)
-    over(face, fimg)
-    if deco is not None:
-        over(deco * face, deco_c)
-    over(np.clip(face - _shift(face, 0, -wd * .18, size), 0, 1) * .35, BLACK)
-    over(_shines(face, wd, size), WHITE)
+        layers += [(key_line, edge_c), (key, WHITE)]
+    layers += [(block_outline, edge_c)]
+    img = np.full((size, size, 3), 255, np.float32)
+    img = _compose(img, layers)
+    a = np.clip(block, 0, 1)[..., None]
+    img = img * (1 - a) + np.clip(np.asarray(block_c, np.float32)[None, None, :] * (0.75 + 0.45 * shade_map[..., None]), 0, 255) * a
+    img = _compose(img, [(outline, outline_c)])
+    fa = np.clip(face, 0, 1)[..., None]
+    img = img * (1 - fa) + _fill_layer(face, genome, fill1, fill2, size, rng) * fa
+    img = _compose(img, [(np.clip(face - _shift(face, 0, -wd * .18, size), 0, 1) * .35, edge_c),
+                         (_shines(face, wd, size), WHITE)])
     return np.clip(np.rint(img), 0, 255).astype(np.uint8)

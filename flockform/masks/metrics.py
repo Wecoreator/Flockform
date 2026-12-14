@@ -20,6 +20,42 @@ def representative_color(colors: list[list[int]], weights: list[float] | None = 
     return list(colors[int(np.argmin(distances @ mass))])
 
 
+def ink_palette(sources: list[dict], weights: np.ndarray, max_delta_e: float = 14.) -> list[tuple[tuple[int, int, int], float]]:
+    """Observed ink colours grouped into clusters: [(rgb, share)] sorted by share, heaviest first.
+
+    Valid ``color_rgb`` values are clustered greedily in Lab (heaviest first, delta E <= max_delta_e
+    to the cluster seed). Each cluster's colour is its weighted medoid, so it is a colour that
+    actually occurred. With no colours the neutral fallback is returned with share 1.
+    """
+    colors, mass = [], []
+    for source, weight in zip(sources, weights):
+        rgb = source.get("color_rgb")
+        if (isinstance(rgb, (list, tuple)) and len(rgb) == 3
+                and all(isinstance(value, (int, float)) and 0 <= value <= 255 for value in rgb)):
+            colors.append([int(v) for v in rgb])
+            mass.append(float(weight))
+    if not colors:
+        return [((115, 115, 115), 1.0)]
+    lab = cv2.cvtColor(np.asarray(colors, np.float32).reshape(-1, 1, 3) / 255, cv2.COLOR_RGB2LAB)[:, 0]
+    mass = np.asarray(mass, np.float64)
+    clusters: list[list[int]] = []
+    for i in np.argsort(-mass, kind="stable"):
+        for members in clusters:
+            if np.linalg.norm(lab[members[0]] - lab[i]) <= max_delta_e:
+                members.append(int(i))
+                break
+        else:
+            clusters.append([int(i)])
+    total = mass.sum()
+    result = []
+    for members in clusters:
+        pts, m = lab[members], mass[members]
+        dist = np.linalg.norm(pts[:, None, :] - pts[None, :, :], axis=2)
+        medoid = members[int(np.argmin(dist @ m))]
+        result.append((tuple(colors[medoid]), float(m.sum() / total)))
+    return sorted(result, key=lambda item: -item[1])
+
+
 def average_ink_color(sources: list[dict], weights: np.ndarray) -> tuple[int, int, int]:
     """Average nearby paint hues without canceling opposing hues."""
     colors, mass = [], []

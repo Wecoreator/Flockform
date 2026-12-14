@@ -9,7 +9,7 @@ import zipfile
 # package's __init__ ships too, the top-level flockform/__init__.py is a stub.
 SYNTHESIS_MODULES = (
     "synthesis.browser", "synthesis.recipe", "synthesis.selection", "synthesis.weighted_graph",
-    "synthesis.graph_core", "synthesis.graph_render", "synthesis.graph_inputs",
+    "synthesis.graph_core", "synthesis.graph_render", "synthesis.graph_inputs", "synthesis.piece_render",
     "masks.skeleton", "masks.metrics",
 )
 SYNTHESIS_PACKAGES = ("synthesis", "masks")

@@ -29,6 +29,6 @@ def test_normal_synthesis_writes_only_final_render_and_debug_is_identical(tmp_pa
     assert np.array_equal(np.asarray(Image.open(minimal / "final_average_tag.png")),
                           np.asarray(Image.open(debug / "final_average_tag.png")))
     image = np.asarray(Image.open(minimal / "final_average_tag.png"))
-    assert image.shape == (512, 512, 4)
-    assert image[:, :, 3].min() == 0
-    assert image[:, :, 3].max() == 255
+    assert image.shape == (512, 512, 3)  # opaque piece render on white
+    assert tuple(image[0, 0]) == (255, 255, 255)
+    assert image.min() < 100

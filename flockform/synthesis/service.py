@@ -42,6 +42,7 @@ class SynthesisService:
             max_components=cfg.max_components,
             detached_clearance_px=cfg.detached_clearance_px,
             stroke_width=cfg.stroke_width,
+            render_style=cfg.render_style,
             debug=self.cfg.debug,
         )
         logger.info("Weighted graph synthesis complete: %s",

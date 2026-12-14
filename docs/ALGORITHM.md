@@ -417,7 +417,7 @@ flowchart TD
     E --> F[5.5 Local force field from all inputs]
     F --> G[5.6 Relax the graph, 145 iterations]
     G --> H[5.7 Clean up topology]
-    H --> I[5.8 Render, colour, PNG]
+    H --> I[5.8 Render piece, PNG]
 ```
 
 ### 5.1 Skeleton to graph
@@ -559,19 +559,57 @@ Applied to the relaxed graph, in this order:
   selected tag on its normalized mask, takes the location-weighted median of those widths, rounds
   it and clips it to 2-24 px. An integer from 2 to 24 forces that width. If no tag can be
   measured, the width is 9 px. The synthesis summary reports the rendered width, the measured
-  median and the setting.
+  median and the setting. In the default `piece` style this width also sets the thickness of the
+  bubble and stroke shapes before framing (5.8.1).
 - **Colour**: stored ink colours contribute to a location-weighted lightness average in Lab.
   Hue votes favour chromatic samples and taper over a 45-degree neighbourhood. The synthesis
   averages the strongest hue group's directions and strengthens its chroma when the evidence
   supports it. Lightness is capped for the white canvas, and chroma is reduced to fit sRGB.
   Neutral inputs retain their weighted lightness. Missing colours fall back to neutral grey.
-- The ink coverage is blended over **white**: `rgb = 255 * (1 - a) + colour * a`. The
-  output is an opaque 512 x 512 RGB PNG.
+  The piece style then boosts this average further (5.8.1).
+
+### 5.8.1 Piece rendering
+
+`flockform/synthesis/piece_render.py` draws the final graph as a graffiti piece. The style is
+selected by `average_tag_weighted_graph.render_style`: `piece` (default) or `flat`, which gives
+the earlier plain drawing. The graph itself is the same in both; only the drawing changes.
+
+1. **Framing.** The final graph is scaled and centred so that the whole piece, including the
+   outline, the 3D block and any keyline, fills the 512 x 512 canvas with a margin.
+2. **Colour boost.** The location-weighted average ink colour from 5.8 is boosted. Chroma is
+   increased in Lab, and lightness is clamped to roughly 30-58. Near-neutral averages become
+   near-black. This is a stylistic choice: averaging hues drifts towards brown and grey.
+3. **Style genome.** The style is derived from the data and from the input hash
+   (see [section 6](#6-determinism)):
+   - **Archetype.** `throw-up` uses fat, rounded bubble strokes; `outlined handstyle` uses
+     chisel-nib strokes with tapered free ends. Simple graphs or thick measured strokes give a
+     throw-up; complex graphs give a handstyle. One in four pieces flips the archetype that the
+     data chose, as decided by the hash.
+   - **Colour scheme.** `chrome` (silver fill, black outline and 3D); `tint` (light tint fill,
+     dark outline in the same hue); `solid` (saturated fill, black outline, deep-shade 3D); or
+     `pop` (3D in the complementary hue). Neutral inputs use `chrome`, `white` (near-white fill,
+     black outline) or `ink` (black fill, white outline). Three times in four the hash also
+     gives a neutral piece an accent colour for its 3D and keyline, chosen from eight classic
+     spray-can hues, so grey local ink does not always give a black-and-white piece. Outline
+     and fill always differ by at least 30 in Lab lightness.
+   - **3D.** Either a block, made by extruding the outline one pixel per step and shading it by
+     depth, or a drop shadow. The direction is one of four.
+   - **Fill treatment.** Flat, split with a wavy cut, vertical fade, bubbles, or diagonal stripes.
+   - **Keyline.** Optional second outline around the letters and the 3D.
+   - **Shine.** Placement of the highlights.
+4. **Layer order**, back to front: keyline, block outline, 3D block or drop shadow, outline,
+   fill, bottom inner shading, and white shines at the top left of each letter blob.
+
+The anatomy follows common graffiti practice: a fill with a heavy outline, a contrasting 3D in
+a darker tone, and light from the top left.
+
+The output is an opaque 512 x 512 RGB PNG on white. With `flat`, the output is the earlier
+512 x 512 RGBA PNG: the colour in every pixel and the ink coverage as alpha.
 
 Parameters you can tune in `average_tag_weighted_graph:` in the config:
 `sample_count`, `distance_scale_km`, `distance_weight_floor`, `seam_gap_px`,
 `min_detached_length_px`, `max_components`, `detached_clearance_px`, `selection_seed`,
-`stroke_width`. The relaxation constants (145 iterations, gains 0.095 / 0.21 / 0.018 / 0.10) and
+`stroke_width`, `render_style`. The relaxation constants (145 iterations, gains 0.095 / 0.21 / 0.018 / 0.10) and
 the canvas size (512) are in code. The `canvas_size` and `out_dir_name` entries in the config are
 only used by the local command-line tools.
 
@@ -592,9 +630,11 @@ For the website, the output depends on only these inputs:
 4. the synthesis settings and code version in `config.json` and the code bundle.
 
 The only random choice is the sampling of the last location group, and it uses a fixed
-seed (`selection_seed = 17`). The rest of the synthesis uses no random numbers. So the
-same pin cell and count against the same data give the same selection, in the same order,
-with the same weights, and therefore the same image. This is what makes share links
+seed (`selection_seed = 17`). The rest of the synthesis uses no random numbers. The piece
+style details (archetype, colour scheme, accent, 3D, fill, keyline, shine) are derived from a SHA-256
+hash of the input graphs' rounded edge coordinates in input order, not from random numbers. So
+the same pin cell and count against the same data give the same selection, in the same order,
+with the same weights, the same piece style, and therefore the same image. This is what makes share links
 (`?lat=...&lon=...&n=...`) reproducible.
 
 Caveats:
@@ -614,8 +654,10 @@ Caveats:
 - The output is a stylised blend of three donor regions, shaped by the others. It is not
   an average in a statistical sense and it says nothing about the "typical" tag of a
   place beyond the sampled data.
-- Only skeleton geometry is used. Fill, outlines and 3D lettering are not represented, and the
-  stroke width is one value for the whole image (by default the weighted median of the selected
+- The synthesis works on skeleton geometry only. Fill, outlines and 3D are added afterwards by
+  the piece render (5.8.1) from a fixed set of style choices, not from the inputs, so the
+  rendered style is not a measurement of the local tags. The stroke width is one value for the
+  whole image (by default the weighted median of the selected
   tags' widths). Bubble letters and filled pieces thin
   down to a skeleton that no longer looks like the original.
 - The left/middle/right split assumes a horizontal, left-to-right tag after

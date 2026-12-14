@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Graffiti piece rendering for the synthesis result (`render_style: piece`, the default). The
+  final graph is drawn as a throw-up (fat bubble strokes) or an outlined 3D handstyle (chisel-nib
+  strokes), with the style derived from the data and an input hash rather than random numbers.
+  It has colour schemes (chrome, tint, solid, pop; white and ink with accent colours for neutral ink), a 3D block or drop shadow, fill treatments,
+  an optional keyline and shine highlights. Its colour is boosted in Lab, and the piece is framed
+  to fill the canvas. Documented in `docs/ALGORITHM.md` section 5.8.1.
+- `average_tag_weighted_graph.render_style: flat` restores the earlier plain drawing of the graph.
 - The `flockform.crawler` production crawler (formerly a separate project): maps an area from
   Mapillary coverage tiles, queues photos in PostgreSQL, and runs leased, resumable GPU workers
   that ingest them with `flockform.ingestion`. Includes additive reuse across scans, adaptive

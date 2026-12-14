@@ -89,6 +89,12 @@ DEVICE_PATTERN = re.compile(r"auto|cpu|cuda(:\d+)?")
 STROKE_WIDTH_RANGE = (2, 24)
 
 
+def _parse_render_style(value: Any) -> str:
+    if value not in ("piece", "flat"):
+        raise ValueError("average_tag_weighted_graph.render_style must be 'piece' or 'flat'")
+    return value
+
+
 def _parse_stroke_width(value: Any) -> int | str:
     if isinstance(value, str) and value.strip().lower() == "auto":
         return "auto"
@@ -271,6 +277,9 @@ class AverageTagWeightedGraphConfig:
     # "auto" measures the stroke width of the selected tags (location-weighted median);
     # an integer forces that rendered width in canvas pixels.
     stroke_width: int | str = "auto"
+    # "piece" renders a graffiti throw-up or outlined handstyle in colour; "flat" is the plain
+    # one-colour transparent tag.
+    render_style: str = "piece"
 
 
 @dataclass(frozen=True)
@@ -508,6 +517,7 @@ def load_pipeline_config(config_path: Path, *, environment_overrides: bool = Tru
         max_components=int(avg_graph_raw.get("max_components", 8)),
         detached_clearance_px=int(avg_graph_raw.get("detached_clearance_px", 6)),
         stroke_width=_parse_stroke_width(avg_graph_raw.get("stroke_width", "auto")),
+        render_style=_parse_render_style(avg_graph_raw.get("render_style", "piece")),
     )
     if avg_graph_cfg.sample_count < 3:
         raise ValueError("average_tag_weighted_graph.sample_count must be at least 3")

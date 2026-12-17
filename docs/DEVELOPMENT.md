@@ -109,6 +109,23 @@ To refresh the demo data bundle for the development server:
 python -m flockform.web.export_static --demo --out web/demo-data
 ```
 
+### README pipeline figures
+
+The step-by-step figures in the README (`docs/pipeline/`) come from the pipeline's own debug
+outputs, drawn by `scripts/pipeline_figures.py`. Ingestion needs the `ingestion` extra (CPU is
+enough, about three minutes a photo); synthesis reads the static site data:
+
+```bash
+# a new example photo: re-encode the pixels only, which drops EXIF, GPS and XMP
+python scripts/pipeline_figures.py strip-exif --photo ORIGINAL.jpg --out docs/pipeline/example-NAME.jpg
+python scripts/pipeline_figures.py ingestion --photo docs/pipeline/example-NAME.jpg --device cpu \
+    --out docs/pipeline/ingestion-NAME.png
+python scripts/pipeline_figures.py synthesis --lat 52.4993 --lon 13.3792 --count 20 \
+    --out docs/pipeline/synthesis.png
+```
+
+Never commit an original photo: only the `strip-exif` output.
+
 ## PyCharm notes
 
 - Use the project virtual environment (Python 3.12 or 3.13) and set the working directory of

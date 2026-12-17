@@ -111,18 +111,22 @@ python -m flockform.web.export_static --demo --out web/demo-data
 
 ### README pipeline figures
 
-The step-by-step figures in the README (`docs/pipeline/`) come from the pipeline's own debug
-outputs, drawn by `scripts/pipeline_figures.py`. Ingestion needs the `ingestion` extra (CPU is
-enough, about three minutes a photo); synthesis reads the static site data:
+The step images in the README (`docs/pipeline/ingestion/` and `docs/pipeline/synthesis/`, one
+image per numbered step) come from the pipeline's own intermediate outputs, drawn by
+`scripts/pipeline_figures.py`. Ingestion needs the `ingestion` extra (CPU is enough, about three
+minutes a photo) and draws one row per photo; synthesis reads the static site data:
 
 ```bash
 # a new example photo: re-encode the pixels only, which drops EXIF, GPS and XMP
 python scripts/pipeline_figures.py strip-exif --photo ORIGINAL.jpg --out docs/pipeline/example-NAME.jpg
-python scripts/pipeline_figures.py ingestion --photo docs/pipeline/example-NAME.jpg --device cpu \
-    --out docs/pipeline/ingestion-NAME.png
+python scripts/pipeline_figures.py ingestion --device cpu --out-dir docs/pipeline/ingestion \
+    --photo docs/pipeline/example-wall.jpg --photo docs/pipeline/example-pavement.jpg
 python scripts/pipeline_figures.py synthesis --lat 52.4993 --lon 13.3792 --count 20 \
-    --out docs/pipeline/synthesis.png
+    --out-dir docs/pipeline/synthesis
 ```
+
+Add `--work-dir DIR` to keep the raw artifacts, and `--work-dir DIR --reuse` to redraw the
+ingestion images without running the models again.
 
 Never commit an original photo: only the `strip-exif` output.
 

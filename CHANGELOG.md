@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Step-by-step figures in the README for ingestion (three of the author's photos, EXIF
+  removed) and synthesis (one pin from the site data), drawn from the pipelines' own debug
+  outputs by `scripts/pipeline_figures.py`.
 - Graffiti rendering for the synthesis result (`render_style: piece`, the default). The
   measured stroke width chooses the style: thin strokes stay a tag (marker or spray line with
   drips), medium ones become an outlined handstyle and thick ones a throw-up

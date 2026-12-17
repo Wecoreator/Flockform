@@ -61,6 +61,32 @@ a mask on a 512 x 512 canvas, so that tags from different photos can be compared
 
 <p align="center"><img src="docs/diagrams/ingestion.png" alt="Ingestion flowchart: from photo to tag skeleton" width="380"></p>
 
+**Step by step.** One of the author's own photos run through ingestion. Every panel is the
+pipeline's own debug output; the numbers refer to the steps below. Both tags pass, and each gets
+its own mask, rotation onto the 512 x 512 canvas, skeleton, colour and stroke width.
+
+![Ingestion of a wall with two black tags: photo, preprocessed, proposals, masks, then per tag the crop, cleaned mask, normalized mask, skeleton and colour](docs/pipeline/ingestion-wall.png)
+
+<details>
+<summary>Two more examples: what the gates throw away</summary>
+
+On the pavement, the box around the chalk figure is dropped by the CLIP gate (step 6), so only
+the white spray tag is kept.
+
+![Ingestion of a pavement photo: the chalk figure is rejected, the white tag is kept](docs/pipeline/ingestion-pavement.png)
+
+On the table top, the two single-tag boxes fall just short of the CLIP gate's 0.02 margin, while
+the box around the whole board passes. Both tags therefore end up in one mask, and the vertical
+writing is rotated flat by the normalization (step 9). This shows a real limitation: a gate
+decision can merge neighbouring tags.
+
+![Ingestion of a table top with a blue and a white tag that end up in one mask](docs/pipeline/ingestion-table.png)
+
+</details>
+
+The example photos were re-encoded without EXIF, GPS or other metadata. To regenerate the
+figures, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#readme-pipeline-figures).
+
 1. **Identity and caching.** A photo is identified by the SHA-256 of its bytes and stored
    once, byte for byte. The `processing_version` is a hash of the algorithm version and of
    every result-affecting setting (model revisions, prompts, thresholds). If the photo
@@ -133,6 +159,13 @@ uses only numpy, OpenCV and Pillow, so the same modules run natively and in Pyod
 and mask helpers live in `flockform/masks/`.
 
 <p align="center"><img src="docs/diagrams/synthesis.png" alt="Synthesis flowchart: from skeletons to one average tag" width="300"></p>
+
+**Step by step.** A pin at 52.4993, 13.3792 (Kreuzberg) with 20 samples, computed from the
+published site data, so the same pin and count on the live site give the same tag. The vote
+winners show each donor with everything outside its third dimmed; the grey lines are the slot
+borders.
+
+![Synthesis for one pin: the 20 source graphs, the vote winner per third, candidate splices, the spliced graph, force field, relaxed graph, cleanup and final render](docs/pipeline/synthesis.png)
 
 1. **Snap the pin.** The pin moves to the centre of a cell of about 10 m, so all pins in one
    cell give the same result.
@@ -357,8 +390,10 @@ tests/                  pytest suite (tests/crawler/ for the crawler)
 The public site and its data files contain only tag masks and skeletons, one dominant colour
 per tag, and photo positions rounded to about 11 m (with an internal numeric photo id).
 Original photos, file names, timestamps and EXIF data are stored privately in the database
-and are never exported or served. Visitors' pins stay in their browser. Only the map tile
-provider (OpenFreeMap) sees map requests. Please still treat the published positions as
+and are never exported or served. The only exception is the three example photos in this
+README (`docs/pipeline/`), which are the author's own and were re-encoded without metadata.
+Visitors' pins stay in their browser. Only the map tile provider (OpenFreeMap) sees map
+requests. Please still treat the published positions as
 public information.
 
 ## Data and licences

@@ -14,15 +14,15 @@
     "export": "cd .. && python -m flockform.web.export_static --out web/public/data"
   },
   "dependencies": {
-    "maplibre-gl": "^6.20.0",
+    "maplibre-gl": "^6.23.1",
     "pyodide": "0.29.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/geojson": "^7946.0.16",
-    "@types/node": "^22.20.7",
-    "@types/react": "^19.3.3",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.4.0",
     "gh-pages": "^6.3.0",
